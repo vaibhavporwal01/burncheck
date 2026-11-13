@@ -31,3 +31,14 @@ service-account*.json
 
 # local Claude settings
 .claude/settings.local.json
+
+# web
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+blob-report/
+playwright/.cache/
+
+# gradle / kotlin
+.kotlin/
+!gradle/wrapper/gradle-wrapper.jar
