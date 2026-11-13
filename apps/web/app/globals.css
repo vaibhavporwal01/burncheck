@@ -1,1 +1,224 @@
 @import "tailwindcss";
+
+/* Theme is a class on <html> (next-themes). `.light` also exists so a subtree can be
+   forced light inside a dark page (used by /dev/components to show both themes). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---- Tokens: docs/DESIGN.md section 2. The only place raw colors live. ---- */
+:root,
+.light {
+  --bg-canvas: #f4f5f7;
+  --bg-surface: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-inset: #eceef1;
+  --border-subtle: #dfe2e7;
+  --border-strong: #c4c9d1;
+  --text-primary: #0f141a;
+  --text-secondary: #424a57;
+  --text-tertiary: #6f7885;
+  --text-on-brand: #190b06;
+  --ember-solid: #f9532e;
+  --ember-soft: #ffede8;
+  --ember-text: #c8371a;
+  --ember-border: #f6c2b4;
+  --mint-solid: #12b886;
+  --mint-soft: #e2f7ef;
+  --mint-text: #0b7f5c;
+  --mint-border: #a9e5d0;
+  --amber-solid: #e89b0c;
+  --amber-soft: #fff3d9;
+  --amber-text: #9a6400;
+  --red-solid: #e5294b;
+  --red-soft: #ffe7eb;
+  --red-text: #c01835;
+  --blue-solid: #006ce0;
+  --blue-soft: #e5f1fd;
+  --blue-text: #006ce0;
+
+  --scrim: rgb(0 0 0 / 0.55);
+  --shadow-float-color: rgb(15 20 26 / 0.16);
+  color-scheme: light;
+}
+
+.dark {
+  --bg-canvas: #0f141a;
+  --bg-surface: #161d26;
+  --bg-raised: #1f2732;
+  --bg-inset: #0b0f14;
+  --border-subtle: #28303b;
+  --border-strong: #414a57;
+  --text-primary: #edeff3;
+  --text-secondary: #b1b8c4;
+  --text-tertiary: #7c8594;
+  --text-on-brand: #190b06;
+  --ember-solid: #ff5b37;
+  --ember-soft: #33190f;
+  --ember-text: #ff8062;
+  --ember-border: #5a2a1c;
+  --mint-solid: #2fe5a7;
+  --mint-soft: #0f2d25;
+  --mint-text: #55edb9;
+  --mint-border: #1c5a46;
+  --amber-solid: #ffb224;
+  --amber-soft: #30250f;
+  --amber-text: #ffc555;
+  --red-solid: #ff4d6a;
+  --red-soft: #35151c;
+  --red-text: #ff7a90;
+  --blue-solid: #42b4ff;
+  --blue-soft: #10243d;
+  --blue-text: #5cc0ff;
+
+  --shadow-float-color: rgb(0 0 0 / 0.35);
+  color-scheme: dark;
+}
+
+/* ---- shadcn/ui variable names, mapped to our tokens (DESIGN.md section 2). ---- */
+:root,
+.light,
+.dark {
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--bg-raised);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--ember-solid);
+  --primary-foreground: var(--text-on-brand);
+  --muted: var(--bg-inset);
+  --muted-foreground: var(--text-tertiary);
+  --border: var(--border-subtle);
+  --input: var(--border-strong);
+  --ring: var(--blue-solid);
+  --destructive: var(--red-solid);
+}
+
+/* ---- Tailwind mapping ---- */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-raised: var(--bg-raised);
+  --color-inset: var(--bg-inset);
+  --color-subtle: var(--border-subtle);
+  --color-strong: var(--border-strong);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-tertiary: var(--text-tertiary);
+  --color-on-brand: var(--text-on-brand);
+  --color-scrim: var(--scrim);
+
+  --color-ember: var(--ember-solid);
+  --color-ember-soft: var(--ember-soft);
+  --color-ember-text: var(--ember-text);
+  --color-ember-border: var(--ember-border);
+  --color-mint: var(--mint-solid);
+  --color-mint-soft: var(--mint-soft);
+  --color-mint-text: var(--mint-text);
+  --color-mint-border: var(--mint-border);
+  --color-amber: var(--amber-solid);
+  --color-amber-soft: var(--amber-soft);
+  --color-amber-text: var(--amber-text);
+  --color-red: var(--red-solid);
+  --color-red-soft: var(--red-soft);
+  --color-red-text: var(--red-text);
+  --color-blue: var(--blue-solid);
+  --color-blue-soft: var(--blue-soft);
+  --color-blue-text: var(--blue-text);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Type scale: DESIGN.md section 3. Use as text-<name>. */
+  --text-display-xl: 56px;
+  --text-display-xl--line-height: 60px;
+  --text-display-xl--letter-spacing: -0.025em;
+  --text-display-xl--font-weight: 600;
+  --text-display-l: 40px;
+  --text-display-l--line-height: 46px;
+  --text-display-l--letter-spacing: -0.02em;
+  --text-display-l--font-weight: 600;
+  --text-heading-l: 28px;
+  --text-heading-l--line-height: 34px;
+  --text-heading-l--letter-spacing: -0.015em;
+  --text-heading-l--font-weight: 600;
+  --text-heading-m: 20px;
+  --text-heading-m--line-height: 28px;
+  --text-heading-m--letter-spacing: -0.01em;
+  --text-heading-m--font-weight: 600;
+  --text-heading-s: 16px;
+  --text-heading-s--line-height: 24px;
+  --text-heading-s--letter-spacing: -0.005em;
+  --text-heading-s--font-weight: 600;
+  --text-body-m: 14px;
+  --text-body-m--line-height: 22px;
+  --text-body-m--font-weight: 400;
+  --text-body-s: 13px;
+  --text-body-s--line-height: 20px;
+  --text-body-s--font-weight: 400;
+  --text-label-m: 13px;
+  --text-label-m--line-height: 18px;
+  --text-label-m--font-weight: 500;
+  --text-label-s: 12px;
+  --text-label-s--line-height: 16px;
+  --text-label-s--font-weight: 500;
+  --text-overline: 11px;
+  --text-overline--line-height: 16px;
+  --text-overline--letter-spacing: 0.06em;
+  --text-overline--font-weight: 500;
+  --text-mono-xl: 44px;
+  --text-mono-xl--line-height: 48px;
+  --text-mono-xl--letter-spacing: -0.02em;
+  --text-mono-xl--font-weight: 500;
+  --text-mono-l: 28px;
+  --text-mono-l--line-height: 32px;
+  --text-mono-l--letter-spacing: -0.01em;
+  --text-mono-l--font-weight: 500;
+  --text-mono-m: 14px;
+  --text-mono-m--line-height: 20px;
+  --text-mono-m--font-weight: 400;
+  --text-mono-s: 12px;
+  --text-mono-s--line-height: 16px;
+  --text-mono-s--font-weight: 400;
+
+  /* Shape: DESIGN.md section 4. */
+  --radius-badge: 6px;
+  --radius-button: 8px;
+  --radius-button-l: 10px;
+  --radius-card: 12px;
+  --radius-pill: 99px;
+
+  --shadow-float: 0 8px 24px 0 var(--shadow-float-color);
+}
+
+/* Numbers, money, ARNs, regions and ids. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+  }
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 22px;
+    -webkit-font-smoothing: antialiased;
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border-subtle);
+  }
+  :focus-visible {
+    outline: 2px solid var(--blue-solid);
+    outline-offset: 2px;
+  }
+}
