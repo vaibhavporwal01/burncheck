@@ -18,6 +18,7 @@ export const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
 const isoDate = (msFromNow: number) => new Date(NOW + msFromNow).toISOString().slice(0, 10);
 
 export const LINK_ID = "4f8a2c1e-7b3d-4e9a-9c2f-1a6b8d0e3f57";
+export const LINK_ID_2 = "4f8a2c1e-7b3d-4e9a-9c2f-1a6b8d0e3f58";
 export const SCAN_ID = "6d2b9f4e-1c3a-4b5d-8e7f-9a0b1c2d3e4f";
 export const REPORT_ID = "7e3c0a5f-2d4b-4c6e-9f8a-0b1c2d3e4f50";
 export const PROJECT_EKS = "8f4d1b6a-3e5c-4d7f-a09b-1c2d3e4f5061";
@@ -45,8 +46,39 @@ export const me: Schemas["Me"] = {
       accountAlias: ALIAS,
       status: "connected",
     },
+    {
+      id: LINK_ID_2,
+      label: "project",
+      accountId: "903400001186",
+      accountAlias: "gbu-sbg-demo",
+      status: "access_lost",
+    },
   ],
 };
+
+/** Full link objects (GET /links). ExternalIds here are fake mock values. */
+export const LINKS: Schemas["Link"][] = [
+  {
+    ...me.links[0]!,
+    externalId: "mock-external-id-0000000000000000000000001",
+    roleName: "BurnCheckReadOnly-7f3k2",
+    quickCreateUrl: "https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate",
+    templateSha256: "a41f0e3b9c7d2e1f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d9c02",
+    createdAt: iso(40 * DAY),
+    lastScanAt: iso(4 * MIN),
+    consecutiveFailures: 0,
+  },
+  {
+    ...me.links[1]!,
+    externalId: "mock-external-id-0000000000000000000000002",
+    roleName: "BurnCheckReadOnly-2m8qd",
+    quickCreateUrl: "https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate",
+    templateSha256: "a41f0e3b9c7d2e1f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d9c02",
+    createdAt: iso(20 * DAY),
+    lastScanAt: iso(3 * DAY),
+    consecutiveFailures: 3,
+  },
+];
 
 export const fxRate: Schemas["FxRate"] = {
   base: "USD",

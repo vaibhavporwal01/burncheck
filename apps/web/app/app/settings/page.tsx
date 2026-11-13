@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/shell/page-placeholder";
+import { SettingsScreen } from "@/components/settings/settings-screen";
 
 export const metadata: Metadata = { title: "Settings" };
 
-export default function Page() {
-  return <PagePlaceholder title="Settings" prompt={5} />;
+export default function SettingsPage() {
+  return <SettingsScreen />;
 }

@@ -354,3 +354,23 @@ export function useUpdateWrongReport() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin", "wrong-reports"] }),
   });
 }
+
+export function useLinks() {
+  return useQuery({ queryKey: ["links"], queryFn: () => unwrap(api.GET("/links")) });
+}
+
+export function useDeleteLink() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (linkId: string) =>
+      unwrap(api.DELETE("/links/{linkId}", { params: { path: { linkId } } })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["links"] });
+      void qc.invalidateQueries({ queryKey: qk.me });
+    },
+  });
+}
+
+export function useDeleteAccount() {
+  return useMutation({ mutationFn: () => unwrap(api.DELETE("/me")) });
+}

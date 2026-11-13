@@ -10,7 +10,14 @@ const OPTIONS: { value: Currency; label: string; name: string }[] = [
 ];
 
 /** USD | INR display switch, Figma component set 27:36. */
-export function CurrencyToggle({ className }: { className?: string }) {
+export function CurrencyToggle({
+  className,
+  onChange,
+}: {
+  className?: string;
+  /** Called after the local choice changes (e.g. to sync Settings to the server). */
+  onChange?: (currency: Currency) => void;
+}) {
   const currency = useCurrency();
   const setCurrency = useCurrencyStore((s) => s.setCurrency);
 
@@ -32,7 +39,10 @@ export function CurrencyToggle({ className }: { className?: string }) {
             role="radio"
             aria-checked={selected}
             aria-label={o.name}
-            onClick={() => setCurrency(o.value)}
+            onClick={() => {
+              setCurrency(o.value);
+              onChange?.(o.value);
+            }}
             className={cn(
               "cursor-pointer rounded-badge border px-2.5 py-[4px] font-mono text-label-s whitespace-nowrap transition-colors",
               selected

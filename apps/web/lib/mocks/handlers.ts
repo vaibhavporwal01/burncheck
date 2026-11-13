@@ -85,11 +85,36 @@ const list = (url: URL, name: string) =>
 
 export const handlers = [
   ...extraHandlers,
-  http.get(`${API}/me`, () => HttpResponse.json(me)),
+  http.get(`${API}/me`, () =>
+    HttpResponse.json({
+      ...me,
+      links: db.links.map(({ id, label, accountId, accountAlias, status }) => ({
+        id,
+        label,
+        accountId,
+        accountAlias,
+        status,
+      })),
+    }),
+  ),
+
+  http.delete(`${API}/me`, () => {
+    db.deleted = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.delete(`${API}/links/:linkId`, ({ params }) => {
+    const before = db.links.length;
+    db.links = db.links.filter((l) => l.id !== params.linkId || l.id === LINK_ID);
+    // The mock keeps the primary demo account so the app stays usable.
+    if (params.linkId === LINK_ID)
+      return problem(409, "Disconnect the demo account from a real backend", "conflict");
+    return db.links.length < before ? new HttpResponse(null, { status: 204 }) : notFound();
+  }),
 
   http.get(`${API}/fx/usd-inr`, () => HttpResponse.json(fxRate)),
 
-  http.get(`${API}/links`, () => HttpResponse.json({ items: me.links })),
+  http.get(`${API}/links`, () => HttpResponse.json({ items: db.links })),
 
   http.get(`${API}/reports/latest`, ({ request }) => {
     const url = new URL(request.url);

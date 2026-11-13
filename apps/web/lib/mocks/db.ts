@@ -3,6 +3,7 @@ import {
   FINDINGS,
   fxRate,
   LINK_ID,
+  LINKS,
   me,
   PROJECTS,
   REPORT_ID,
@@ -34,6 +35,8 @@ interface Db {
   incidents: Schemas["Incident"][];
   settings: Schemas["Settings"];
   chatCount: number;
+  links: Schemas["Link"][];
+  deleted: boolean;
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -51,6 +54,8 @@ function fresh(): Db {
     incidents: clone(INCIDENTS),
     settings: clone(SETTINGS),
     chatCount: 2,
+    links: clone(LINKS),
+    deleted: false,
   };
 }
 
