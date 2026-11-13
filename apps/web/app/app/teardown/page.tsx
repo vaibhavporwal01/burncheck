@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/shell/page-placeholder";
+import { Suspense } from "react";
+import { TeardownScreen } from "@/components/teardown/teardown-screen";
 
-export const metadata: Metadata = { title: "Teardown" };
+export const metadata: Metadata = { title: "Teardown check" };
 
-export default function Page() {
-  return <PagePlaceholder title="Teardown" prompt={5} />;
+export default function TeardownPage() {
+  return (
+    <Suspense>
+      <TeardownScreen />
+    </Suspense>
+  );
 }

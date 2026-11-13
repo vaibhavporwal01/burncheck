@@ -62,6 +62,10 @@ function buildTeardown(planId: string | null): Schemas["Teardown"] {
       state: "gone",
     });
   }
+  // Safe delete order: things that hold others open go first (SPEC "Teardown mode").
+  const ORDER = ["elb", "ec2", "eks", "vpc", "eip", "ebs", "logs"];
+  const rank = (svc: string) => (ORDER.indexOf(svc) === -1 ? ORDER.length : ORDER.indexOf(svc));
+  items.sort((a, b) => rank(a.service) - rank(b.service));
   return {
     id: crypto.randomUUID(),
     linkId: LINK_ID,

@@ -33,7 +33,7 @@ export const ACCOUNT_NAV: NavEntry[] = [
 
 const EXTRA_TITLES: [RegExp, string][] = [
   [/^\/app\/findings\//, "Finding"],
-  [/^\/app\/teardown/, "Teardown"],
+  [/^\/app\/teardown/, "Teardown check"],
   [/^\/app\/act-now/, "Act now"],
 ];
 
