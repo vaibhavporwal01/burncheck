@@ -1,8 +1,18 @@
 "use client";
 
-import { ChevronDown, Monitor, Moon, MoreHorizontal, Plus, Settings, Sun } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  ChevronDown,
+  LogOut,
+  Monitor,
+  Moon,
+  MoreHorizontal,
+  Plus,
+  Settings,
+  Sun,
+} from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
 import { Logo } from "@/components/bc/logo";
@@ -19,6 +29,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { formatMoney } from "@/lib/money";
 import { useMe, useRunway } from "@/lib/api/hooks";
+import { signOut, useAuth } from "@/lib/auth/store";
+import { useQuickAskStore } from "@/lib/stores/quick-ask";
+import { ANONYMOUS_USER, useCurrencyStore } from "@/lib/stores/currency";
 import { maskAccountId } from "@/lib/format";
 import { RUNWAY_TONE, runwayPercent } from "@/lib/runway";
 import { cn } from "@/lib/utils";
@@ -65,9 +78,8 @@ function AccountSwitcher() {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        {/* Connect AWS (/connect) is built in prompt 6; disabled until then. */}
-        <DropdownMenuItem disabled asChild>
-          <Link href="/connect" aria-disabled>
+        <DropdownMenuItem disabled={links.length >= 3} asChild>
+          <Link href="/connect">
             <Plus aria-hidden strokeWidth={1.75} />
             Add an AWS account
           </Link>
@@ -135,7 +147,22 @@ function AccountMenu() {
     () => false,
   );
   const { data: me } = useMe();
-  const name = me ? (me.displayName ?? me.email) : "";
+  const user = useAuth((s) => s.user);
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  // The signed-in Google identity, falling back to the API's profile.
+  const displayName = user?.displayName ?? me?.displayName ?? null;
+  const name = displayName ?? user?.email ?? me?.email ?? "";
+
+  async function onSignOut() {
+    await signOut();
+    // Nothing from this user may linger in the browser after sign-out.
+    queryClient.clear();
+    useQuickAskStore.getState().reset();
+    useQuickAskStore.getState().setOpen(false);
+    useCurrencyStore.getState().setUser(ANONYMOUS_USER);
+    router.replace("/");
+  }
 
   return (
     <DropdownMenu>
@@ -143,9 +170,22 @@ function AccountMenu() {
         aria-label="Account menu"
         className="flex w-full cursor-pointer items-center gap-2.5 rounded-button px-1.5 py-1 text-left hover:bg-raised"
       >
-        <span className="flex size-[26px] shrink-0 items-center justify-center rounded-pill border border-strong bg-raised text-label-s text-secondary">
-          {initials(me?.displayName)}
-        </span>
+        {user?.photoURL ? (
+          // Google profile photo (allowed by the CSP img-src); no referrer sent.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={user.photoURL}
+            alt=""
+            width={26}
+            height={26}
+            referrerPolicy="no-referrer"
+            className="size-[26px] shrink-0 rounded-pill border border-strong"
+          />
+        ) : (
+          <span className="flex size-[26px] shrink-0 items-center justify-center rounded-pill border border-strong bg-raised text-label-s text-secondary">
+            {initials(displayName)}
+          </span>
+        )}
         <span className="flex-1 truncate text-label-m text-primary">{name}</span>
         <MoreHorizontal aria-hidden size={16} strokeWidth={1.75} className="text-tertiary" />
       </DropdownMenuTrigger>
@@ -171,6 +211,10 @@ function AccountMenu() {
             <Settings aria-hidden strokeWidth={1.75} />
             Settings
           </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void onSignOut()}>
+          <LogOut aria-hidden strokeWidth={1.75} />
+          Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

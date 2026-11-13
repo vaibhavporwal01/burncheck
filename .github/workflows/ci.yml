@@ -52,6 +52,8 @@ jobs:
       - name: Install Chromium
         run: pnpm --dir apps/web exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      - name: No App Check debug token in the release build
+        run: pnpm --dir apps/web check:release
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v6

@@ -1,4 +1,5 @@
 import createClient from "openapi-fetch";
+import { getAppCheckToken, getIdToken } from "@/lib/auth/store";
 import type { components, paths } from "./schema";
 
 export type Schemas = components["schemas"];
@@ -17,6 +18,19 @@ export const api = createClient<paths>({
   baseUrl: resolveBase(),
   // Look fetch up per call, so anything that patches it later (MSW in tests) is used.
   fetch: (request) => globalThis.fetch(request),
+});
+
+/**
+ * Every request carries the Firebase ID token and an App Check token (CLAUDE.md rule 9).
+ * The server verifies both from prompt 11; App Check enforcement is off until then.
+ */
+api.use({
+  async onRequest({ request }) {
+    const [idToken, appCheck] = await Promise.all([getIdToken(), getAppCheckToken()]);
+    if (idToken) request.headers.set("Authorization", `Bearer ${idToken}`);
+    if (appCheck) request.headers.set("X-Firebase-AppCheck", appCheck);
+    return request;
+  },
 });
 
 /** UUID per user click, sent as the Idempotency-Key header. */

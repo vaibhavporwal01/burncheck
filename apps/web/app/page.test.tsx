@@ -10,8 +10,9 @@ describe("Landing", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Scan my AWS account" })).toHaveAttribute(
       "href",
-      "/app",
+      "/signin?next=/connect",
     );
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/signin");
   });
 
   it("formats prices with formatMoney (whole dollars at or above $10)", () => {

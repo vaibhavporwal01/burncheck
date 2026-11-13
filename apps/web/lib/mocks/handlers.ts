@@ -84,6 +84,16 @@ const list = (url: URL, name: string) =>
     .filter(Boolean);
 
 export const handlers = [
+  // Like the real API: every call needs a Firebase ID token, except the auto-connect
+  // callback (called from the student's AWS account). App Check is sent but not enforced.
+  http.all(`${API}/*`, ({ request }) => {
+    const path = new URL(request.url).pathname;
+    if (path.endsWith("/links/callback")) return undefined;
+    if (!request.headers.get("Authorization")?.startsWith("Bearer ")) {
+      return problem(401, "Sign in again", "unauthenticated");
+    }
+    return undefined;
+  }),
   ...extraHandlers,
   http.get(`${API}/me`, () =>
     HttpResponse.json({

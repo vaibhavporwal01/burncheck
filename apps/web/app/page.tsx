@@ -236,7 +236,7 @@ export default function Landing() {
             </a>
           ) : null}
           <Button asChild variant="secondary">
-            <Link href="/app">Sign in</Link>
+            <Link href="/signin">Sign in</Link>
           </Button>
         </div>
       </header>
@@ -255,7 +255,7 @@ export default function Landing() {
             </p>
             <div className="flex gap-3 pt-1">
               <Button asChild variant="primary" size="lg">
-                <Link href="/app">
+                <Link href="/signin?next=/connect">
                   <Zap aria-hidden className="size-[18px]!" strokeWidth={1.75} />
                   Scan my AWS account
                 </Link>

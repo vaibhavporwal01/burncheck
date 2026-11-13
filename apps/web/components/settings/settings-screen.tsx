@@ -116,10 +116,11 @@ function Accounts() {
         <h2 id="accounts-heading" className="flex items-center gap-2 text-label-m text-primary">
           AWS accounts <span className="num text-mono-s text-tertiary">({items.length} of 3)</span>
         </h2>
-        {/* Connect AWS (/connect) is built in prompt 6. */}
-        <Button variant="secondary" disabled title="Available once Connect AWS is built">
-          <Plus aria-hidden strokeWidth={1.75} />
-          Add account
+        <Button asChild variant="secondary" disabled={items.length >= 3}>
+          <Link href="/connect">
+            <Plus aria-hidden strokeWidth={1.75} />
+            Add account
+          </Link>
         </Button>
       </div>
       {links.isPending ? (
