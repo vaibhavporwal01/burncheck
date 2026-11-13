@@ -5,6 +5,7 @@ const ROUTES = [
   "/signin",
   "/app",
   "/app/history",
+  "/connect",
   "/app/findings/0b6e1d3a-0000-4000-8000-000000000003",
 ];
 

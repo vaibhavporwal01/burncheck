@@ -427,3 +427,11 @@ export function useStartScan() {
       ),
   });
 }
+
+export function useScan(id: string | null) {
+  return useQuery({
+    queryKey: ["scan", id],
+    queryFn: () => unwrap(api.GET("/scans/{scanId}", { params: { path: { scanId: id! } } })),
+    enabled: !!id,
+  });
+}

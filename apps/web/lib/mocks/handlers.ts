@@ -319,6 +319,11 @@ export const handlers = [
     return HttpResponse.json(scan, { status: 202 });
   }),
 
+  http.get(`${API}/scans/:scanId`, ({ params }) => {
+    const scan = db.scans.find((x) => x.id === params.scanId);
+    return scan ? HttpResponse.json(scan) : notFound();
+  }),
+
   // ------------------------------------------------------------ AI
   http.post(`${API}/ai/chat`, async ({ request }) => {
     const body = await readJson<Schemas["ChatRequest"]>(request, [
