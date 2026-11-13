@@ -171,22 +171,33 @@ Alerts and teardown checks open straight into a finding, so there is only one fi
 
 ## AI features and AI layer
 
-Three AI features share one AI layer. The AI extracts and explains; it never touches AWS and never does math. Every money figure comes from the pricing engine.
+Four AI features share one AI layer. The AI extracts and explains; it never touches AWS and never does math. Every money figure comes from the pricing engine.
 
 | Feature | What the user gets | AI's job |
 | --- | --- | --- |
 | Tutorial cost preview (headline) | Paste a tutorial link or steps, get "\~$38/month, mostly the NAT gateway" plus a cleanup checklist before starting | Extract every resource the tutorial creates (service, type, size, region, count) as JSON |
 | Ask BurnCheck | Chat in English or Hinglish about their own account: "Why did my credits drop this week?" | Answer through read-only tools, cite findings as tappable chips |
+| Grounded answers (RAG) | Concept and how-to questions in Ask ("What is a NAT gateway and why does it cost money?") answered from a curated knowledge base, with citations | Retrieve and rerank passages, answer only from them with a citation per claim, refuse when retrieval confidence is low |
 | Project grouping | A "Group by project" toggle on Inventory: "Resume website from Oct 3: S3 + CloudFront, $0/month", and delete a whole project as one checklist | Name and explain groups that rules already formed (CloudFormation stack, tags, VPC, creation time) |
 
 Small add-on: an "Explain simply" button on every finding reuses the same layer.
 
 ### Ask BurnCheck tools
 
-- Read-only tools on our own backend: `get_findings`, `get_inventory(filter)`, `get_runway`, `get_history(range)`, `get_project(id)`, `get_tutorial_preview(id)`, `price_resource(type, region)`.
+- Read-only tools on our own backend: `get_findings`, `get_inventory(filter)`, `get_runway`, `get_history(range)`, `get_project(id)`, `get_tutorial_preview(id)`, `price_resource(type, region)`, `search_knowledge(query)` (see Grounded answers).
 - In-app actions only, each behind a confirm tap: snooze a finding, start a teardown checklist, set a runway alert.
 - Suggested questions based on the user's state; general AWS answers are labelled as general knowledge.
 - Conversations expire after 7 days. No streaming in v1: Groq answers in about 1-2 s, so the client shows a "thinking" state and gets the full answer over HTTP. Streaming over the WebSocket API is in the v2 backlog. Quick Ask sends the current page and finding id as context, and the server checks the user owns them before any tool uses them.
+
+### Grounded answers (RAG)
+
+Ask answers concept and how-to questions from a curated knowledge base instead of the model's memory, and cites its sources. One answer can combine `search_knowledge` with the account tools, for example "Your NAT gateway in ap-south-1 costs $33/month [finding]; NAT gateways charge per hour plus per GB processed [AWS docs]".
+
+- **Corpus:** AWS documentation and pricing pages for the services behind the 26 checks, plus our own curated fix guides (the same templates the checks use). Sources come from an allowlist of domains; nothing user-supplied is ingested.
+- **Ingestion job** (`services/ai`, weekly via EventBridge Scheduler): fetch from the allowlist with the same fetcher controls as loophole 3 (HTTPS only, size and time caps, no redirects off the allowlist), clean to text, chunk at about 500 tokens with a 50-token overlap, embed with Bedrock Titan Text Embeddings v2, and store the vectors and chunk metadata (source URL, title, service, fetched date, content hash) in Amazon S3 Vectors. Unchanged chunks (same hash) are not re-embedded. OpenSearch Serverless is rejected on cost (it has a standing monthly minimum).
+- **Query:** hybrid retrieval. Vector search in S3 Vectors plus keyword (BM25) search, fused with reciprocal rank fusion into the top 20, then reranked to the top 5. S3 Vectors has no keyword search, so the ingestion job also writes a BM25 index for the corpus to S3, and the AI Lambda loads it into memory (the corpus is small).
+- **Answering rules:** every knowledge claim cites a retrieved chunk, shown as a tappable source chip (title and URL). If the best rerank score is below a threshold, the answer says it doesn't know and links the official docs instead of guessing. Retrieved text is quoted data, never instructions (loophole 1), and AI text still may not contain commands (loophole 13). Fix commands come only from the curated templates.
+- **Evals (eval set 3):** a 50-question golden set measuring recall@5, citation accuracy (does the cited chunk support the claim) and faithfulness. It runs in CI on changes to `services/ai` and gates releases like the other two sets.
 
 ### Provider routing
 
@@ -205,7 +216,8 @@ Groq's free limits apply to the whole organisation. For `gpt-oss-120b` that is 3
 - Quotas: 10 previews and 20 chat messages per user per day, plus a global daily AI spend cap.
 - Eval set 1: 30 hand-labelled tutorials, measuring extraction precision and recall (recall target 90%).
 - Eval set 2: 50 chat questions against the golden test accounts with a numeric faithfulness check: every money amount or count in an answer must appear in a tool result.
-- Both evals run in CI and gate releases.
+- Eval set 3: 50 knowledge questions for Grounded answers, measuring recall@5, citation accuracy and faithfulness (see Grounded answers).
+- All three eval sets run in CI and gate releases.
 
 ## Architecture and system design
 
@@ -335,6 +347,7 @@ Expected running cost is roughly $10-15/month at SBG scale, almost all of it WAF
 | SES email | Cents per month; needs production access before launch |
 | CloudWatch logs and metrics | \~$1/month with 7-14 day retention |
 | Bedrock Nova fallback | About a cent per call or less |
+| Grounded answers: Titan Text Embeddings v2, S3 Vectors, rerank | Cents per month: a small corpus re-embedded only on change, pay-per-query vector storage, no standing cluster |
 | Groq, Firebase Auth, FCM | $0 on free tiers |
 | Domain | \~$10-18/year (₹800-1,500), likely not covered by credits |
 | Play Console | $25 one-time, paid by card, not credits |

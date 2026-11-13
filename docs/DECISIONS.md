@@ -21,3 +21,11 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 15. **Idempotency:** the client sends an `Idempotency-Key` (UUID per click); the server also dedupes scan triggers per link within 5 minutes.
 16. **Docs:** keep `docs/adr/` and `docs/SECURITY.md` (loophole tracker); no ARCHITECTURE.md, since the SPEC covers it.
 17. **DB tests:** Testcontainers Postgres for speed, avoiding what DSQL lacks (FKs, sequences, triggers, temp tables, JSONB indexes), plus a nightly CI job against a real dev DSQL cluster.
+
+## 2026-11-13: Grounded answers (RAG)
+
+18. **Grounded answers:** Ask answers concept and how-to questions from a curated knowledge base (AWS docs and pricing pages for the 26 checked services, plus our fix guides), with a citation per claim, and refuses when retrieval confidence is low. It combines with the account tools in one answer. Built in prompt 13, not before.
+    - Embeddings: Bedrock Titan Text Embeddings v2. Vector store: Amazon S3 Vectors (OpenSearch Serverless rejected on cost).
+    - Retrieval: hybrid (vector + BM25 keyword, reciprocal rank fusion), top 20 reranked to 5. S3 Vectors has no keyword search, so the BM25 index is a file in S3 built at ingestion.
+    - Chunking about 500 tokens with 50 overlap. Re-ingested weekly via EventBridge Scheduler, re-embedding only changed chunks.
+    - Eval set 3: 50 golden questions (recall@5, citation accuracy, faithfulness), run in CI for `services/ai`.

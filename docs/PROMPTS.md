@@ -211,6 +211,14 @@ queries over the user's own stored scan data, each scoped by uid. Quick Ask cont
 ownership-checked before any tool uses them. AWS resource names and tags are passed as quoted
 data. Add per-user daily quotas, the DynamoDB response cache, output validation, and an eval
 set of at least 30 cases including prompt-injection attempts in resource tags.
+Then add Grounded answers (SPEC "Grounded answers (RAG)"): a weekly EventBridge ingestion job
+over the allowlisted corpus (AWS docs and pricing pages for the 26 checked services, plus our
+fix guides) that cleans, chunks (~500 tokens, 50 overlap), embeds with Bedrock Titan Text
+Embeddings v2 and stores in S3 Vectors, plus a BM25 index in S3. Expose a `search_knowledge`
+tool: hybrid retrieval (vector + BM25, reciprocal rank fusion) to top 20, rerank to top 5,
+cite every claim, refuse below the confidence threshold. One answer can combine it with the
+account tools. Add eval set 3 (50 golden questions: recall@5, citation accuracy, faithfulness)
+to CI for services/ai.
 ```
 
 ### Phase 3: Connect, harden, ship
