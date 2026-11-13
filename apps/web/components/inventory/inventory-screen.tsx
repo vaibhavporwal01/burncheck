@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, PackageSearch, Search, X } from "lucide-react";
+import { Check, ChevronDown, PackageSearch, Search, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { DropdownMenu as DM } from "radix-ui";
@@ -14,7 +14,8 @@ import { ErrorState, Loading, Skeleton } from "@/components/bc/states";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuContent, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import type { Schemas } from "@/lib/api/client";
-import { useFindings, useInventory, type InventoryParams } from "@/lib/api/hooks";
+import { useFindings, useInventory, useProjects, type InventoryParams } from "@/lib/api/hooks";
+import { ProjectGroups } from "./project-groups";
 import { serviceIcon, serviceLabel } from "@/lib/aws/services";
 import { ageShort } from "@/lib/format";
 import { useRegionStore } from "@/lib/stores/region";
@@ -109,6 +110,8 @@ export function InventoryScreen() {
   const searchParams = useSearchParams();
   const q = searchParams.get("q") ?? "";
   const scope = useRegionStore((s) => s.region);
+  const view = searchParams.get("view") === "projects" ? "projects" : "flat";
+  const projects = useProjects();
 
   const [services, setServices] = useState<string[]>([]);
   const [regions, setRegions] = useState<string[]>([]);
@@ -160,6 +163,13 @@ export function InventoryScreen() {
     const params = new URLSearchParams(searchParams);
     if (next.trim()) params.set("q", next.trim());
     else params.delete("q");
+    router.replace(`${pathname}${params.size ? `?${params}` : ""}`);
+  }
+
+  function setView(next: "projects" | "flat") {
+    const params = new URLSearchParams(searchParams);
+    if (next === "projects") params.set("view", "projects");
+    else params.delete("view");
     router.replace(`${pathname}${params.size ? `?${params}` : ""}`);
   }
 
@@ -290,6 +300,34 @@ export function InventoryScreen() {
 
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
+          <div
+            role="radiogroup"
+            aria-label="Group resources"
+            className="inline-flex gap-0.5 rounded-[9px] border border-subtle bg-inset p-[3px]"
+          >
+            {(
+              [
+                ["projects", "By project"],
+                ["flat", "Flat list"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={view === id}
+                onClick={() => setView(id)}
+                className={cn(
+                  "cursor-pointer rounded-[7px] border px-2.5 py-[4px] text-label-s",
+                  view === id
+                    ? "border-strong bg-raised text-primary"
+                    : "border-transparent text-secondary hover:text-primary",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <FilterMenu
             label="Service"
             options={serviceOptions}
@@ -370,15 +408,25 @@ export function InventoryScreen() {
         />
       ) : (
         <>
-          <DataTable
-            caption="Inventory: billable resources"
-            columns={columns}
-            rows={rows}
-            rowKey={(r) => r.id}
-            sort={sort}
-            onSortChange={(s) => setSort(s ?? { id: "cost", dir: "desc" })}
-            className={cn(inventory.isPlaceholderData && "opacity-60")}
-          />
+          {view === "projects" ? (
+            <>
+              <p className="flex items-center gap-1.5 text-body-s text-tertiary">
+                <Sparkles aria-hidden size={14} strokeWidth={1.75} />
+                Groups come from stacks, tags and creation time. Names are AI-written.
+              </p>
+              <ProjectGroups projects={projects.data?.items ?? []} rows={rows} columns={columns} />
+            </>
+          ) : (
+            <DataTable
+              caption="Inventory: billable resources"
+              columns={columns}
+              rows={rows}
+              rowKey={(r) => r.id}
+              sort={sort}
+              onSortChange={(s) => setSort(s ?? { id: "cost", dir: "desc" })}
+              className={cn(inventory.isPlaceholderData && "opacity-60")}
+            />
+          )}
           {inventory.hasNextPage ? (
             <Button
               variant="secondary"

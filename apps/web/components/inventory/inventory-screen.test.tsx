@@ -62,3 +62,35 @@ describe("Inventory", () => {
     expect(nav.replace).toHaveBeenCalledWith("/app/inventory");
   });
 });
+
+describe("Inventory: Group by project", () => {
+  it("groups resources into AI-named projects plus 'Not in a project'", async () => {
+    nav.search = new URLSearchParams("view=projects");
+    renderWithProviders(<InventoryScreen />);
+    const eks = await screen.findByRole("rowgroup", { name: "EKS workshop lab" });
+    await waitFor(() => expect(within(eks).getAllByRole("row")).toHaveLength(5)); // header + 4
+    expect(within(eks).getByText("$140/mo")).toBeInTheDocument();
+    expect(within(eks).getByText(/same CloudFormation stack/)).toBeInTheDocument();
+    expect(screen.getByRole("rowgroup", { name: "Resume website" })).toHaveTextContent("$0");
+    expect(screen.getByRole("rowgroup", { name: "Not in a project" })).toBeInTheDocument();
+  });
+
+  it("collapses a group and switches back to the flat list", async () => {
+    nav.search = new URLSearchParams("view=projects");
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryScreen />);
+    const toggle = await screen.findByRole("button", { name: /EKS workshop lab/ });
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("rowgroup", { name: "EKS workshop lab" })).getAllByRole("row"),
+      ).toHaveLength(5),
+    );
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(screen.getByRole("rowgroup", { name: "EKS workshop lab" })).getAllByRole("row"),
+    ).toHaveLength(1);
+    await user.click(screen.getByRole("radio", { name: "Flat list" }));
+    expect(nav.replace).toHaveBeenCalledWith("/app/inventory");
+  });
+});
