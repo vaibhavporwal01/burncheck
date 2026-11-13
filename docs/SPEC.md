@@ -6,7 +6,7 @@ Nov 9, 2026 · @Vaibhav Porwal
 
 BurnCheck is a web app, with an Android companion on the same backend, that tells AWS beginners what is burning their credits, what is insecure, and exactly how to fix it, before the bill or the credit cliff arrives.
 
-- **Users:** students and freshers on AWS Free plan or credit-funded accounts, starting with the 600+ member AWS Student Builder Group at GBU, plus workshop organizers.
+- **Users:** students and freshers on AWS Free plan or credit-funded accounts, starting with the 600+ member AWS Student Builder Group at GBU. Workshop organizers come in v2 with Events.
 - **Problem:** forgotten resources (EC2, NAT gateways, EKS, OpenSearch) quietly burn credits. Free plan accounts expire after 6 months or when credits run out, whichever comes first. AWS's own tools are spread across consoles and mostly react after money is spent.
 - **Positioning:** AWS's tools are a control panel for people who already know AWS. BurnCheck is a smoke alarm for beginners: it looks at what is running now, prices it in $/month (INR one click away), and says how to delete it.
 - **Branding:** no "AWS" in the app name or icon, no AWS logos, and a "not affiliated with AWS" line in the listing.
@@ -22,7 +22,7 @@ BurnCheck is a web app, with an Android companion on the same backend, that tell
 
 ## v1 features
 
-v1 ships 26 checks, a web app, an Android companion, smart alerts and workshop events, all on one backend. Web and Android show the same screens; Android adds the home screen widget.
+v1 ships 26 checks, a web app, an Android companion and smart alerts, all on one backend. Events and workshops are in the v2 backlog. Web and Android show the same screens; Android adds the home screen widget.
 
 ### Onboarding and accounts
 
@@ -59,18 +59,17 @@ Engine behaviour:
 
 ### Screens (web and Android)
 
-1. **Home:** score ring, $/month burn, credits runway card, findings by severity, scan with live progress.
-2. **Finding detail:** what it is, why it costs money, $/month, curated fix steps, "Open in AWS console" deep link, and "Mark as expected" with a reason.
-3. **Inventory:** every billable resource across regions with its cost, filterable by service and region.
-4. **Teardown mode:** after a workshop, a checklist of what is still running, ending in an "All clean" badge.
-5. **History:** score and burn over time, fixed findings timeline, running "$ saved" counter.
-6. **Events:** join with a code, live leaderboard, organizer view of who is clean, announcements.
-7. **Plan (AI):** tutorial cost preview.
-8. **Ask BurnCheck (AI):** chat grounded in the user's own scan, as a full page plus Quick Ask: a floating launcher on every screen (Ctrl/⌘ + J on web) that opens a side panel on web or a bottom sheet on Android and already knows the current page.
-9. **Learn cards:** short explainers on findings, sourced from the Builder Center articles.
-10. **Share card:** a "10/10 clean AWS account" image for WhatsApp or LinkedIn.
-11. **Settings:** scan time, quiet hours, alert thresholds, email digest, accounts.
-12. **Android only:** home screen widget with score, burn and runway; offline cache of the last report.
+1. **Home:** score ring (out of 100), $/month burn, credits runway tile, findings by severity, scan with live progress.
+2. **Finding detail:** what it is, why it costs money, $/month, curated fix steps, "Open in AWS console" deep link, "I fixed it, re-check" (the only path to Fixed; there is no unverified "mark fixed"), "Mark as expected" with a reason (a snooze), and "Report a wrong finding".
+3. **Inventory:** every billable resource across regions with its cost, filterable by service and region, with a "Group by project" toggle.
+4. **Teardown mode:** after a tutorial or workshop, a checklist of what is still running, ending in an "All clean" badge.
+5. **History:** score and burn over time, credits runway chart, fixed findings timeline, running "$ saved" counter.
+6. **Plan (AI):** tutorial cost preview only: paste a tutorial, "Estimate cost", "Save as plan". Runway is not on this screen; it shows in the sidebar credits card, the Home tile and the History chart.
+7. **Ask BurnCheck (AI):** chat grounded in the user's own scan, as a full page plus Quick Ask: a floating launcher on every screen (Ctrl/⌘ + J on web) that opens a side panel on web or a bottom sheet on Android and already knows the current page.
+8. **Settings:** scan time, quiet hours, alert thresholds, email digest, display currency, theme, accounts.
+9. **Android only:** home screen widget with score, burn and runway; offline cache of the last report.
+
+Events, Learn cards and the Share card are in the v2 backlog.
 
 ### Alerts
 
@@ -80,15 +79,9 @@ Engine behaviour:
 - Runway alerts at under 14 and under 7 days, plus a reminder before plan expiry.
 - Channels: FCM push (web and Android) and SES email; weekly "$ saved" digest by email.
 
-### Events and workshops
-
-- Organizers (allowlisted) create events with a random, expiring code and a time window.
-- The board ranks teardown completion inside the event window, one entry per AWS account.
-- Projector mode on web with live updates over WebSocket.
-
 ### Admin and feedback
 
-- **Admin dashboard (web, admin-only):** users and linked accounts, scan failures by check and region, AI spend per day against the cap, organizer allowlist, and the kill switch status. Routes sit under `/admin` and require an admin claim on the Firebase token, checked by Spring Security.
+- **Admin dashboard (web, admin-only):** users and linked accounts, scan failures by check and region, AI spend per day against the cap, the wrong-finding review queue, and the kill switch status. Routes sit under `/admin` and require an admin claim on the Firebase token, checked by Spring Security.
 - **Report a wrong finding:** a button on every finding detail sends the check id, region and an optional note (no resource names by default) to a review queue in the admin dashboard.
 
 ### Currency
@@ -118,7 +111,8 @@ Alerts and teardown checks open straight into a finding, so there is only one fi
 - Every finding shows $/month (INR on the switch), a one-line why and one fix path; AWS terms get a one-line explanation the first time they appear.
 - Re-check a single finding instead of re-running the whole scan.
 - Same screens and wording on web and Android, and Ask is one tap or one shortcut away on every screen.
-- Navigation: web sidebar with Home, Inventory, Plan, Ask, Events, History, Settings, and a top bar with the account switcher and Scan button. Android bottom bar with Home, Inventory, Plan, Ask, More.
+- Navigation (web, as in Figma): the sidebar holds the logo, the account switcher, nav (Home, Inventory, Plan, Ask, History, then Settings and Admin under Account), the credits runway card, and the account menu at the bottom (which holds the theme toggle). The top bar holds the breadcrumb, scan status, currency toggle, region selector, search, Scan now and the notifications bell.
+- Navigation (Android): bottom bar with 5 tabs (Home, Inventory, Plan, Ask, More), plus the Quick Ask FAB on Home, Inventory, Plan and More.
 
 ### Flows
 
@@ -134,7 +128,7 @@ Alerts and teardown checks open straight into a finding, so there is only one fi
    - Home sorts findings by $/month and severity; the top 3 show as Fix-first cards.
    - Finding detail: what it is, why it costs money, $/month, curated fix steps.
    - "Open in AWS console" lands on that resource in the right region.
-   - "I fixed it, re-check" re-runs only that check; the finding moves to Fixed and $ saved goes up.
+   - "I fixed it, re-check" re-runs only that check; if it passes, the finding moves to Fixed and $ saved goes up. This is the only way a finding becomes Fixed.
    - Intentional resource? "Mark as expected" with a reason, such as "my project server".
 3. **Alerts**
    - Lock-screen text stays generic ("New cost found in your AWS account"); details show after unlock.
@@ -146,13 +140,11 @@ Alerts and teardown checks open straight into a finding, so there is only one fi
    - Plan tab → paste a tutorial link or steps.
    - Result: every resource it creates with $/month, the total, cheaper options and a confidence level.
    - "Save as plan" keeps the cleanup list; after building, "Check my cleanup" runs a teardown check against it.
-6. **Workshop**
-   - Organizer: Events → create (name, time window) → share the code or QR → projector board.
-   - Attendee: join with the code → do the workshop → "I'm done" → teardown check → leftovers open as findings → Clean badge and share card.
-7. **Ask BurnCheck**
+6. **Ask BurnCheck**
    - Opened from Home ("Ask about your account") or a finding ("Ask about this"), with suggested questions. Quick Ask is reachable from every screen: the floating launcher or Ctrl/⌘ + J opens a side panel on web, and the floating button opens a bottom sheet on Android. It shows what page it can see, and "Open full chat" expands it to the Ask page.
+   - While the model works, the UI shows a "thinking" state; the full answer arrives in one HTTP response (no streaming in v1).
    - Answers carry tappable chips; any suggested action needs a confirm tap.
-8. **Accounts and settings**
+7. **Accounts and settings**
    - Add a second or third AWS account and switch between them from the top bar.
    - Alerts: time, quiet hours, push and email.
    - Disconnect runs guided stack deletion and confirms access is gone; Delete account removes everything.
@@ -161,7 +153,7 @@ Alerts and teardown checks open straight into a finding, so there is only one fi
 
 | State | What the user sees |
 | --- | --- |
-| All clean | Celebration, share card, "we'll keep watching daily" |
+| All clean | Celebration, "we'll keep watching daily" |
 | Scan running | Progress by region; results appear as each region finishes |
 | Partial scan | Banner: "2 regions couldn't be scanned; retrying" |
 | Access removed | Banner: "BurnCheck lost access; reconnect or disconnect" |
@@ -175,7 +167,6 @@ Alerts and teardown checks open straight into a finding, so there is only one fi
 | --- | --- | --- |
 | Connecting | Auto-connect, no typing | Custom Tab plus account ID, or connect on web first |
 | Alerts | Web push and email | Push and home screen widget |
-| Events | Projector board and organizer tools | Join and teardown check |
 | Offline | Not supported | Last report cached |
 
 ## AI features and AI layer
@@ -186,7 +177,7 @@ Three AI features share one AI layer. The AI extracts and explains; it never tou
 | --- | --- | --- |
 | Tutorial cost preview (headline) | Paste a tutorial link or steps, get "\~$38/month, mostly the NAT gateway" plus a cleanup checklist before starting | Extract every resource the tutorial creates (service, type, size, region, count) as JSON |
 | Ask BurnCheck | Chat in English or Hinglish about their own account: "Why did my credits drop this week?" | Answer through read-only tools, cite findings as tappable chips |
-| Project grouping | "Resume website from Oct 3: S3 + CloudFront, $0/month" and delete a whole project as one checklist | Name and explain groups that rules already formed (stack, tags, VPC, creation time) |
+| Project grouping | A "Group by project" toggle on Inventory: "Resume website from Oct 3: S3 + CloudFront, $0/month", and delete a whole project as one checklist | Name and explain groups that rules already formed (CloudFormation stack, tags, VPC, creation time) |
 
 Small add-on: an "Explain simply" button on every finding reuses the same layer.
 
@@ -195,7 +186,7 @@ Small add-on: an "Explain simply" button on every finding reuses the same layer.
 - Read-only tools on our own backend: `get_findings`, `get_inventory(filter)`, `get_runway`, `get_history(range)`, `get_project(id)`, `get_tutorial_preview(id)`, `price_resource(type, region)`.
 - In-app actions only, each behind a confirm tap: snooze a finding, start a teardown checklist, set a runway alert.
 - Suggested questions based on the user's state; general AWS answers are labelled as general knowledge.
-- Conversations expire after 7 days; no streaming in v1. Quick Ask sends the current page and finding id as context, and the server checks the user owns them before any tool uses them.
+- Conversations expire after 7 days. No streaming in v1: Groq answers in about 1-2 s, so the client shows a "thinking" state and gets the full answer over HTTP. Streaming over the WebSocket API is in the v2 backlog. Quick Ask sends the current page and finding id as context, and the server checks the user owns them before any tool uses them.
 
 ### Provider routing
 
@@ -231,7 +222,7 @@ Web-first, with Android as a companion on the same API:
 - Students do AWS work on laptops, and connecting through CloudFormation is smooth on desktop and awkward on a phone.
 - No install, works on iPhone and Mac, and no 14-day Play testing gate, so the website launches about 4 weeks earlier.
 - Public, shareable tutorial cost previews bring users from Google and LinkedIn.
-- Organizers project the live event board in workshops.
+- In v2, organizers project the live event board in workshops.
 - Android keeps push alerts and the home screen widget.
 
 ### Stack
@@ -241,7 +232,7 @@ Web-first, with Android as a companion on the same API:
 | Web | Next.js (App Router), TypeScript, Tailwind, shadcn/ui, TanStack Query, Zod, Recharts; AWS Amplify Hosting behind CloudFront and AWS WAF |
 | Android | Kotlin, Compose, MVVM, Hilt, Retrofit, Room, Custom Tabs, FCM, Glance widget; minSdk 26, targetSdk 36 |
 | Auth | Firebase Auth (Google sign-in) on both clients; App Check with reCAPTCHA Enterprise (web) and Play Integrity (Android) |
-| API | Spring Boot 3, Java 21, on Lambda with SnapStart; API Gateway HTTP API plus WebSocket API; Spring Security resource server, Bean Validation, RFC 9457 errors, springdoc OpenAPI, Bucket4j quotas |
+| API | Spring Boot 3, Java 21, on Lambda with SnapStart; API Gateway HTTP API plus WebSocket API (scan progress only in v1); Spring Security resource server, Bean Validation, RFC 9457 errors, springdoc OpenAPI, Bucket4j quotas |
 | Database | Aurora DSQL through Spring Data JPA, the Aurora DSQL Hibernate dialect and JDBC connector (IAM auth); UUID keys; retry on optimistic-concurrency conflicts; Flyway migrations, one DDL statement each |
 | Key-value | DynamoDB for Powertools idempotency, rate-limit buckets and the AI cache with TTL |
 | Scan workers | Java 21, AWS SDK v2, virtual threads per region, SQS with a dead-letter queue, Powertools for AWS Lambda (Java) |
@@ -259,13 +250,14 @@ Rejected: ECS Fargate with a load balancer and RDS. It is the classic setup but 
 | `POST /links/callback` | Auto-connect callback from the CloudFormation stack |
 | `POST /links/{id}/verify` | Manual verify; retries for IAM propagation |
 | `DELETE /links/{id}` | Disconnect and delete that link's data |
-| `POST /scans` | Queue a scan (1 per minute, 20 per day per user) |
+| `POST /scans` | Queue a scan (1 per minute, 20 per day per user). Requires an `Idempotency-Key` header (a UUID per click); the server also dedupes per link within a 5-minute window. |
 | `GET /scans/{id}` | Scan status; live progress over WebSocket |
 | `GET /reports/latest` | Latest report for a link |
-| `POST /findings/{id}/snooze` | Mark a finding as expected; POST /findings/{id}/recheck re-runs only that check |
+| `POST /findings/{id}/recheck` | "I fixed it, re-check": re-runs only that check; the only path to Fixed |
+| `POST /findings/{id}/snooze` | "Mark as expected", with a reason |
+| `GET /credits/runway` | Remaining credits, plan expiry and projected run-out date |
 | `POST /teardown` | Teardown checklist scan |
-| `POST /events`, `POST /events/{code}/join`, `GET /events/{code}/board` | Events and leaderboard |
-| `POST /ai/preview`, `POST /ai/chat`, `POST /ai/explain/{findingId}` | AI features |
+| `POST /ai/preview`, `POST /ai/chat`, `POST /ai/explain/{findingId}` | AI features; chat returns the full answer (no streaming in v1) |
 | `POST /devices` | Register an FCM token |
 | `DELETE /me` | Delete the account and all data |
 
@@ -273,13 +265,13 @@ Rejected: ECS Fargate with a load balancer and RDS. It is the classic setup but 
 
 | Store | Tables or items |
 | --- | --- |
-| Aurora DSQL | `users`, `aws_links` (account ID, role ARN, ExternalId, status, failure count), `scans`, `reports` (score, burn in USD cents/month), `findings`, `snoozes`, `events`, `event_entries` (unique per event and account), `tutorial_previews`, `price_table`, `audit_log` |
+| Aurora DSQL | `users`, `aws_links` (account ID, role ARN, ExternalId, status, failure count), `scans`, `reports` (score, burn in USD cents/month), `findings`, `snoozes`, `tutorial_previews`, `price_table`, `audit_log` |
 | DynamoDB | Idempotency records, per-user quota buckets, AI cache keyed by URL hash, all with TTL |
 
 ### Scan pipeline
 
-1. The API or the scheduler puts a scan message on SQS with an idempotency key (link plus time window).
-2. A worker assumes the role for 15 minutes and scans all enabled regions in parallel on virtual threads, backing off on throttling.
+1. The API or the scheduler puts a scan message on SQS. API triggers carry the client's `Idempotency-Key`; the server also dedupes per link within a 5-minute window.
+2. A scanner worker (`services/scanner`) checks the soft kill switch, then assumes the role for 15 minutes and scans all enabled regions in parallel on virtual threads, backing off on throttling.
 3. The worker writes the report and findings to Aurora DSQL; a failed region produces partial results.
 4. The notifier compares with the previous report and sends push or email only for new or worse findings.
 5. Clients follow progress over WebSocket and load the final report through the API.
@@ -290,9 +282,9 @@ BurnCheck holds read access to other people's AWS accounts, so access is read-on
 
 | Layer | Controls |
 | --- | --- |
-| Student's role | Custom policy of about 30 read-only List/Describe/Get actions, no writes, no S3 object or database item reads. Trust policy names our exact scanner role ARN and requires that link's ExternalId (32+ random characters, generated by the server). |
+| Student's role | Custom policy of only the read-only List/Describe/Get actions listed below (UI copy reads the count from the template at build time; never hardcode it), no writes, no S3 object or database item reads. Trust policy names our exact scanner role ARN and requires that link's ExternalId (32+ random characters, generated by the server). |
 | Sessions | 15-minute AssumeRole sessions named `burncheck-<uid>`, so every scan shows in the student's CloudTrail. Deleting the stack cuts access instantly. |
-| Scanner role | Can only call `sts:AssumeRole` on `arn:aws:iam::*:role/BurnCheckReadOnly-*`. Kill switch: attach deny-all to cut every link at once. |
+| Scanner role | Can only call `sts:AssumeRole` on `arn:aws:iam::*:role/BurnCheckReadOnly-*`. Kill switch, two levels: **soft**, an SSM parameter checked before every AssumeRole; **hard**, a deny-all policy that CDK creates detached and that is attached only in an emergency (a runbook step) to cut every link at once. |
 | API | Firebase ID token verified on every request (signature, audience, issuer, expiry); uid taken from the token only; App Check required; per-user and per-link rate limits; strict input validation (account ID matches `^\d{12}$`). |
 | Backend | One minimal IAM role per Lambda; secrets in SSM Parameter Store SecureString; no Lambdas in a VPC; tokens and findings never logged; a nightly purge job deletes detailed findings after 30 days and keeps daily summaries for 12 months; Aurora DSQL uses IAM auth, so there is no database password. |
 | Our AWS account | Root MFA, no access keys, CloudTrail on, budget alarm; ideally a dedicated account, never used for experiments. |
@@ -300,11 +292,11 @@ BurnCheck holds read access to other people's AWS accounts, so access is read-on
 | Android | No AWS credentials on device; AWS login only in Custom Tabs, never a WebView; App Check with Play Integrity; Room cache excluded from backups via `dataExtractionRules`; Firebase API key restricted to package name and signing SHA-1; R8 on. |
 | Privacy | "What we can see" screen; handles only on leaderboards; delete-my-data in app and on the web; privacy policy names Groq, AWS and Firebase as processors. |
 
-Read-only policy actions: `iam:GetAccountSummary`, `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAccessKeys`, `iam:ListAttachedUserPolicies`, `s3:ListAllMyBuckets`, `s3:GetBucketPolicyStatus`, `s3:GetBucketPublicAccessBlock`, `s3:GetAccountPublicAccessBlock`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `budgets:ViewBudget`, `cloudwatch:DescribeAlarms`, `freetier:GetAccountPlanState`, `ec2:DescribeRegions`, `ec2:DescribeInstances`, `ec2:DescribeNatGateways`, `ec2:DescribeAddresses`, `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:DescribeSecurityGroups`, `elasticloadbalancing:DescribeLoadBalancers`, `rds:DescribeDBInstances`, `eks:ListClusters`, `sagemaker:ListEndpoints`, `sagemaker:ListNotebookInstances`, `es:ListDomainNames`, `aoss:ListCollections`, `elasticache:DescribeCacheClusters`, `logs:DescribeLogGroups`.
+Read-only policy actions (36; `templates/burncheck-readonly.yaml` and its allowlist test must match this list exactly): `iam:GetAccountSummary`, `iam:ListAccountAliases`, `iam:ListUsers`, `iam:ListMFADevices`, `iam:ListAccessKeys`, `iam:ListAttachedUserPolicies`, `s3:ListAllMyBuckets`, `s3:GetBucketPolicyStatus`, `s3:GetBucketPublicAccessBlock`, `s3:GetAccountPublicAccessBlock`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `budgets:ViewBudget`, `cloudwatch:DescribeAlarms`, `freetier:GetAccountPlanState`, `ec2:DescribeRegions`, `ec2:DescribeInstances`, `ec2:DescribeNatGateways`, `ec2:DescribeAddresses`, `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:DescribeSecurityGroups`, `elasticloadbalancing:DescribeLoadBalancers`, `rds:DescribeDBInstances`, `eks:ListClusters`, `sagemaker:ListEndpoints`, `sagemaker:DescribeEndpoint`, `sagemaker:ListNotebookInstances`, `sagemaker:DescribeNotebookInstance`, `es:ListDomainNames`, `aoss:ListCollections`, `elasticache:DescribeCacheClusters`, `logs:DescribeLogGroups`, `cloudformation:ListStacks`, `cloudformation:DescribeStacks`, `tag:GetResources`.
 
 ## Security review: loopholes and fixes
 
-A review of the full design found 20 loopholes. Every fix below is in v1 scope; items 1 to 7 are the most serious and must ship before closed testing.
+A review of the full design found 20 loopholes. Every fix below is in v1 scope (except item 9, which ships with Events in v2); items 1 to 7 are the most serious and must be closed before any public deploy. Status is tracked in `docs/SECURITY.md`.
 
 | # | Loophole | Fix |
 | --- | --- | --- |
@@ -316,7 +308,7 @@ A review of the full design found 20 loopholes. Every fix below is in v1 scope; 
 | 6 | **Overbroad GitHub OIDC trust.** Without a `sub` condition, any GitHub repo can assume the deploy role. | Trust policy requires `aud = sts.amazonaws.com` and `sub = repo:<owner>/<repo>:ref:refs/heads/main`; separate dev and prod deploy roles. |
 | 7 | **XSS on the website.** Scanned names and AI text render in the browser. | Render through React only, never raw HTML; strict CSP; sanitise markdown from the AI; `frame-ancestors 'none'` against clickjacking. |
 | 8 | **Role name collision.** The same AWS account linked twice (two users, or relinking) fails on a fixed role name. | Role name carries the link id (`BurnCheckReadOnly-<linkId>`); the scanner policy uses the wildcard; an index on account ID shows who else linked it. |
-| 9 | **Leaderboard gaming.** An empty account scores 10/10, and one account can back several handles. | Event boards rank teardown completion inside the event window, not raw score; one entry per AWS account per event; at least one scan inside the window; allowlisted organizers; random, expiring event codes. |
+| 9 | **Leaderboard gaming** (deferred: Events are v2). An empty account scores 10/10, and one account can back several handles. | Event boards rank teardown completion inside the event window, not raw score; one entry per AWS account per event; at least one scan inside the window; allowlisted organizers; random, expiring event codes. |
 | 10 | **Denial of wallet on AI.** Many throwaway Google accounts bypass per-user quotas. | App Check required; AI features need a verified AWS link; global daily AI spend cap with a circuit breaker; when both providers are capped, show "try later". |
 | 11 | **Orphaned links.** A user deletes the stack without disconnecting and daily scans keep failing. | After 3 consecutive AccessDenied results, mark the link disconnected, stop scheduling and notify the user; pause daily scans after 30 days of no app activity. |
 | 12 | **Lock-screen leaks.** Push text naming IAM users or account IDs is readable on a locked phone. | Generic public notification text; details only after unlock (private visibility with a public version). |
@@ -372,9 +364,9 @@ Every change goes through tests, security checks and evals in CI, and deploys to
 
 | Layer | Tools |
 | --- | --- |
-| Spring Boot API | JUnit 5, Spring Boot Test, Testcontainers (PostgreSQL, LocalStack for SQS and DynamoDB), WireMock for Firebase and Groq |
+| Spring Boot API | JUnit 5, Spring Boot Test, Testcontainers (PostgreSQL, LocalStack for SQS and DynamoDB), WireMock for Firebase and Groq. Postgres is for speed only: schema and queries must avoid what DSQL lacks (foreign keys, sequences, triggers, temp tables, JSONB indexes). A nightly CI job runs the same suite against a real dev DSQL cluster. |
 | Scan checks | One test per check with mocked AWS SDK responses, plus two golden test accounts (one clean, one broken) checked nightly |
-| Architecture | ArchUnit: controllers never reach repositories directly; only the worker module may call STS |
+| Architecture | ArchUnit: controllers never reach repositories directly; only `services/scanner` may call STS |
 | Web | Vitest, Playwright (sign-in, connect, scan, teardown flows) |
 | Android | JUnit, Compose UI tests |
 | Load | k6 simulating 1,000 users' daily scans; record p95 scan time and error rate |
@@ -388,19 +380,22 @@ Every change goes through tests, security checks and evals in CI, and deploys to
 
 ### Repo layout
 
+CLAUDE.md is the source of truth for the layout.
+
 ```
 burncheck/
-  backend/
-    common/          domain model, check registry
+  api/               openapi.yaml (source of truth for web + android clients)
+  apps/web/          Next.js
+  apps/android/      Kotlin, Compose (later)
+  services/
+    common/          domain model, check registry, AWS clients, security utils
     api/             Spring Boot API (Lambda + SnapStart)
-    worker/          scan workers (Java 21, SDK v2)
+    scanner/         scan workers (Java 21, SDK v2), checks, pricing
     ai/              Spring AI service + evals
     notifier/        diff, FCM, SES
   infra/             AWS CDK (Java)
   templates/         student read-only role (CloudFormation)
-  web/               Next.js
-  android/           Kotlin, Compose
-  docs/              ARCHITECTURE.md, SECURITY.md, threat model
+  docs/              SPEC.md, DESIGN.md, PROMPTS.md, DECISIONS.md, SECURITY.md (loophole tracker), adr/
 ```
 
 ## Pre-launch checklist
@@ -441,11 +436,16 @@ The scan engine comes first because every screen displays what it produces; Andr
 
 Gates:
 
+- **Before any public deploy:** security review items 1 to 7 closed. Until then, previews are password-protected Amplify branches with mock data only and no backend.
 - **Before the web launch:** security review items 1 to 7 done, both eval sets passing, golden-account tests green, AWS Budget alarms live.
 - **Before applying for Play production:** at least 12 testers opted in for 14 continuous days, Data safety and deletion page done.
 
 v2 backlog:
 
+- Events and workshops: organizers (allowlisted) create events with a random, expiring code and a time window; the board ranks teardown completion inside the window, one entry per AWS account; projector mode on web with live updates over WebSocket; `events` and `event_entries` tables; security item 9.
+- Chat streaming over the WebSocket API.
+- Learn cards: short explainers on findings, sourced from the Builder Center articles.
+- Share card: a "92/100" score image for WhatsApp or LinkedIn (scores are always out of 100).
 - Fix-it mode: an opt-in second role that can only stop EC2, release public IPs and set log retention, each behind a confirm step.
 - AWS Organizations support for teams and clubs.
 - CLI version of the scan for CloudShell.

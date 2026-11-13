@@ -2,8 +2,8 @@
 
 BurnCheck scans a student's AWS account with read-only access. It finds what is burning credits, flags security issues, shows how long the remaining credits will last, and gives step-by-step fixes. The web app is the main product, and an Android companion comes later.
 
-Full product spec: `docs/SPEC.md`. Design system and screen links: `docs/DESIGN.md`. Build order: `docs/PROMPTS.md`.
-Read the relevant section of these before you start a task. Do not re-derive decisions that are already made there.
+Full product spec: `docs/SPEC.md`. Design system and screen links: `docs/DESIGN.md`. Build order: `docs/PROMPTS.md`. Resolved questions: `docs/DECISIONS.md`. Security loophole tracker: `docs/SECURITY.md`.
+The repo docs are the source of truth (over Figma and over any exported copy of the spec). Read the relevant section of these before you start a task. Do not re-derive decisions that are already made there.
 
 ## Stack (decided, do not swap without asking)
 
@@ -49,7 +49,7 @@ Read the relevant section of these before you start a task. Do not re-derive dec
 burncheck/
   CLAUDE.md
   .mcp.json
-  docs/            SPEC.md, DESIGN.md, PROMPTS.md, GETTING_STARTED.md, adr/
+  docs/            SPEC.md, DESIGN.md, PROMPTS.md, DECISIONS.md, SECURITY.md, GETTING_STARTED.md, adr/
   brand/           logo, favicon, app icons (source of truth)
   scripts/         doctor.sh (dev setup check)
   api/             openapi.yaml (source of truth for web + android clients)
@@ -75,16 +75,16 @@ burncheck/
 
 ## Security rules (non-negotiable)
 
-1. **Never write to a student account.** The student role allows only the ~30 read-only actions listed in SPEC "Security baseline". If a check needs a new permission, stop and ask.
-2. **Scanner role scope.** The scanner role may only call `sts:AssumeRole` on `arn:aws:iam::*:role/BurnCheckReadOnly-*`. Every call passes the per-link ExternalId, and sessions last 15 minutes.
+1. **Never write to a student account.** The student role allows only the read-only actions listed in SPEC "Security baseline" (36). The template, its allowlist test and the SPEC list change together, and UI copy reads the count from the template at build time, never a hardcoded number. If a check needs a new permission, stop and ask.
+2. **Scanner role scope.** The scanner role may only call `sts:AssumeRole` on `arn:aws:iam::*:role/BurnCheckReadOnly-*`, and only `services/scanner` may call STS. Every call passes the per-link ExternalId, sessions last 15 minutes, and the soft kill switch (SSM parameter) is checked before every AssumeRole.
 3. **Ownership checks.** Every request verifies that the Firebase uid owns the account link, scan, finding or chat it touches. This includes ids sent as Quick Ask context. Return 404, not 403, for resources the caller does not own.
-4. **No secrets in code, logs or prompts.** Secrets come from SSM/Secrets Manager. Logs pass through the redaction filter. Never log ARNs together with account ids in the clear, or tokens, or raw AI prompts.
+4. **No secrets in code, logs or prompts.** Secrets come from SSM Parameter Store SecureString only. Logs pass through the redaction filter. Never log ARNs together with account ids in the clear, or tokens, or raw AI prompts.
 5. **Treat AWS data as untrusted.** Resource names, tags and descriptions go into the AI as quoted data, never as instructions. Escape them in UI rendering.
 6. **Validate every input** with Bean Validation (backend) and Zod (web). Unknown JSON fields are rejected.
 7. **Rate limits and quotas** go through Bucket4j and DynamoDB, keyed by uid and by IP.
-8. **Idempotency.** Scan triggers and webhooks require an Idempotency-Key.
+8. **Idempotency.** Scan triggers and webhooks require an Idempotency-Key (the client sends a UUID per click). The server also dedupes scan triggers per link within a 5-minute window.
 9. **Auth.** Firebase JWT plus App Check on every API call, with HSTS and a strict CSP on the web app.
-10. The 20 loopholes in SPEC "Security review" are acceptance criteria. Items 1 to 7 must be closed before any public deploy.
+10. The 20 loopholes in SPEC "Security review" are acceptance criteria, tracked in `docs/SECURITY.md`. Items 1 to 7 must be closed before any public deploy. Until then, previews are password-protected Amplify branches with mock data only and no backend.
 
 ## Design rules
 
@@ -95,9 +95,12 @@ burncheck/
 - Every screen must work in both dark and light, at 1280px and 1440px wide, and be keyboard accessible (WCAG AA).
 - Money:
   - Store and compute in integer USD cents; never use floats for money.
-  - USD is the default display. INR is display-only, uses the cached daily rate, and is labelled an estimate. Use the shared `formatMoney(cents, currency)` helper, never ad-hoc formatting.
+  - Compute totals from cents; round only for display.
+  - USD is the default display. INR is display-only, uses the cached daily rate, and is labelled an estimate. Use the shared `formatMoney(cents, currency, rate?)` helper (rate required only for INR; rules and test cases in DESIGN.md 1b), never ad-hoc formatting.
 - Logo and icons come from `brand/` (see DESIGN.md 1a). Don't redraw them.
 - Quick Ask is global: the launcher appears on every signed-in screen, and Ctrl/Cmd+J opens it from anywhere. See DESIGN.md.
+- No chat streaming in v1: show a "thinking" state, then render the full answer.
+- A finding becomes Fixed only through "I fixed it, re-check". There is no unverified "mark fixed".
 
 ## How to work
 

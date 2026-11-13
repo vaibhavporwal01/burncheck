@@ -1,0 +1,23 @@
+# Decisions
+
+Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.md) already reflect these and are the source of truth. Bigger architecture decisions go in `docs/adr/`.
+
+## 2026-11-13: docs review
+
+1. **Repo layout:** CLAUDE.md wins (`apps/web`, `services/{common,api,scanner,ai,notifier}`, `infra`, `templates`, `api/openapi.yaml`); SPEC's "worker" is `services/scanner`, and only scanner may call STS (ArchUnit).
+2. **Chat streaming:** not in v1; show a "thinking" state and return the full answer over HTTP (MSW mock: 800 ms delay); streaming over the WebSocket API is v2.
+3. **Shell layout:** follow Figma; sidebar = logo, account switcher, nav, credits card, account menu (theme toggle); top bar = breadcrumb, scan status, currency toggle, region selector, search, Scan now, bell.
+4. **Money:** `formatMoney(cents, currency, rate?)`, with rate required only for INR; /mo amounts and tiles show whole dollars at or above $10 and cents below; balances always show cents; INR shows whole rupees with Indian grouping; totals are computed from cents.
+5. **Plan screen:** AI tutorial cost preview only; runway lives in the sidebar card, the Home tile and the History chart, served by `GET /credits/runway`.
+6. **Fixed status:** the only path is "I fixed it, re-check" (`POST /findings/{id}/recheck`); "Mark as expected" is a snooze with a reason; there is no "mark fixed".
+7. **Events/workshops:** out of the v1 web launch; moved to the v2 backlog, removed from the sidebar, API and data model.
+8. **Permissions:** add `iam:ListAccountAliases`, `sagemaker:DescribeEndpoint`, `sagemaker:DescribeNotebookInstance`, `cloudformation:ListStacks`, `cloudformation:DescribeStacks`, `tag:GetResources` (36 total); UI reads the count from the template at build time.
+9. **Score:** always out of 100; the share card (v2) says "92/100", never "10/10".
+10. **Kill switch:** both; soft = SSM parameter checked before every AssumeRole, hard = deny-all policy created detached by CDK and attached only in an emergency (runbook step).
+11. **Deploys:** no public deploy until loopholes 1-7 are closed; the post-prompt-6 preview is a password-protected Amplify branch with mock data only.
+12. **Android nav:** 5 tabs (Home, Inventory, Plan, Ask, More) plus the Quick Ask FAB on Home, Inventory, Plan and More.
+13. **Remaining features:** Report a wrong finding in prompt 4; "Group by project" toggle on Inventory in prompt 5 with its backend in prompt 13; Learn cards and Share card are v2.
+14. **Secrets:** SSM Parameter Store SecureString only.
+15. **Idempotency:** the client sends an `Idempotency-Key` (UUID per click); the server also dedupes scan triggers per link within 5 minutes.
+16. **Docs:** keep `docs/adr/` and `docs/SECURITY.md` (loophole tracker); no ARCHITECTURE.md, since the SPEC covers it.
+17. **DB tests:** Testcontainers Postgres for speed, avoiding what DSQL lacks (FKs, sequences, triggers, temp tables, JSONB indexes), plus a nightly CI job against a real dev DSQL cluster.

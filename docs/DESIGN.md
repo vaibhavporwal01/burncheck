@@ -30,11 +30,23 @@ This file is the source of truth for tokens. Use the Figma links at the bottom f
 ## 1b. Money
 
 - AWS bills credits in USD, so **USD is the default everywhere**. INR is a display option.
+- All money is integer USD cents. Compute totals from cents and round only for display.
+- One helper formats everything: `formatMoney(cents, currency, rate?)` in `apps/web/lib/money.ts`. `rate` (USD to INR) is required only for INR. Balances pass a balance option.
 - Format:
-  - At or above $10: whole dollars (`$148`).
-  - Below $10: cents (`$8.45`).
-  - Monthly amounts: `/mo` (`$33/mo`).
-  - INR: whole rupees with Indian grouping (`₹12,460`), and the tooltip says "estimate".
+  - Monthly amounts (`/mo`) and summary tiles: whole dollars at or above $10 (`$148`), cents below $10 (`$8.45`).
+  - Balances (credits left, credits total) always show cents (`$142.18`).
+  - Monthly suffix: `/mo` (`$33/mo`).
+  - INR: whole rupees with Indian grouping (`₹12,460`, `₹1,24,600`), and the tooltip says "estimate".
+- Required test cases:
+
+| Input | Output |
+|---|---|
+| `(14833, 'USD')` | `$148` |
+| `(845, 'USD')` | `$8.45` |
+| `(14218, 'USD')` as a balance | `$142.18` |
+| `(14833, 'INR', 84)` | `₹12,460` |
+| `(148333, 'INR', 84)` | `₹1,24,600` |
+
 - Always use Geist Mono with `tabular-nums`.
 - **Currency toggle** (component set 27:36, variants `Currency=USD` and `Currency=INR`):
   - Sits in the web top bar, left of the region selector.
@@ -77,7 +89,7 @@ Usage:
 - **Severity:** Critical = red, High = ember, Medium = amber, Low = blue, Fixed = mint. Badges use the `soft` background with the matching `text` color.
 - **Links** use `blue/text`.
 - **Primary button:** `ember/solid` background with `text/on-brand`.
-- **Mint button:** `mint/solid` with `text/on-brand`. Use it only for "Mark fixed" and savings actions.
+- **Mint button:** `mint/solid` with `text/on-brand`. Use it only for "I fixed it, re-check" and savings actions.
 - **Danger button:** `red/soft` background with `red/text`.
 - **In light mode,** `bg/surface` and `bg/raised` are both white, so raised elements need the `border/subtle` border to separate them.
 
@@ -136,9 +148,10 @@ Display styles are for the landing page only. App screens start at Heading/L for
 - **Radii:** badge 6, button 8 (large button 10), card 12 (Android 14), pill 99.
 - **Borders:** 1px `border/subtle` on cards and table rows. `border/strong` on inputs and on hover.
 - **Web shell:** sidebar 248px, top bar 56px, content padding 28px top and 32px sides. Designed at 1440px, and must hold at 1280px.
-- **Top bar:** `›` breadcrumbs on the left; region selector, theme toggle and account menu on the right.
+- **Sidebar (top to bottom, as in Figma 12:786):** logo, account switcher, nav (Home, Inventory, Plan, Ask, History; then an "Account" group with Settings and Admin), credits runway card, and the account menu at the bottom. The theme toggle lives in the account menu and in Settings.
+- **Top bar (left to right):** `›` breadcrumb, scan status ("Scanned 4 min ago · 17 regions"), currency toggle, region selector, search, Scan now (primary), notifications bell.
 - **Spacing scale:** 4, 8, 12, 16, 20, 24, 32, 40, 48.
-- **Android:** 412 x 892 frame, bottom nav with 4 tabs (Home, Inventory, Plan, More), 16px screen padding.
+- **Android:** 412 x 892 frame, bottom nav with 5 tabs (Home, Inventory, Plan, Ask, More) as in Figma, 16px screen padding.
 
 ## 5. Components
 
@@ -167,11 +180,12 @@ Purpose: ask the AI from any screen without leaving it.
 - Click or Ctrl/Cmd+J opens a slide-over panel on the right: 420px wide, full height, `bg/raised`, with a left border. Esc closes it, and focus returns to the launcher.
 - Panel header: title, an "Open full chat" link (goes to `/ask` with the same conversation) and a close button.
 - Under the header, a context chip shows what the AI can see, for example "Home" or "Finding: Idle NAT Gateway". The user can remove the chip.
-- Body: 3 or 4 suggested questions that depend on the page, then the message list with streaming answers. The input is pinned to the bottom. Enter sends, Shift+Enter adds a new line.
+- Body: 3 or 4 suggested questions that depend on the page, then the message list. The input is pinned to the bottom. Enter sends, Shift+Enter adds a new line.
+- No streaming in v1. After sending, show a "thinking" state in the message list; the full answer arrives in one HTTP response (about 1-2 s). The MSW mock returns a full answer after an 800 ms delay.
 - The panel sends `{ page, findingId?, resourceId? }` as context. The server checks ownership of every id before using it.
 
 **Android**
-- A 56px ember FAB sits above the bottom nav on Home, Inventory, Plan and More. It opens a bottom sheet (about 85% height) with the same context chip, suggestions and input.
+- A 56px ember FAB sits above the bottom nav on Home, Inventory, Plan and More (not on the Ask tab). It opens a bottom sheet (about 85% height) with the same context chip, suggestions and input.
 
 ## 7. Screens (Figma links)
 
