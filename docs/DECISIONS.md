@@ -29,3 +29,14 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
     - Retrieval: hybrid (vector + BM25 keyword, reciprocal rank fusion), top 20 reranked to 5. S3 Vectors has no keyword search, so the BM25 index is a file in S3 built at ingestion.
     - Chunking about 500 tokens with 50 overlap. Re-ingested weekly via EventBridge Scheduler, re-embedding only changed chunks.
     - Eval set 3: 50 golden questions (recall@5, citation accuracy, faithfulness), run in CI for `services/ai`.
+
+## 2026-11-13: answers after the prompt 1-5 build
+
+19. **Mint button:** solid `mint/solid` with `text/on-brand` (DESIGN.md), not Figma's soft variant.
+20. **Runway colour:** follows SPEC "States to design": blue when fine, amber under 14 days, red under 7. Figma frames are updated to match.
+21. **Re-check** (`POST /findings/{id}/recheck`) is synchronous and requires an `Idempotency-Key`.
+22. **No un-snooze** endpoint in v1.
+23. **Auto-connect callback:** the CloudFormation template generates the `Idempotency-Key` for `POST /links/callback` (prompt 8).
+24. **Export report** on Home is a CSV of open findings (formula-escaped, money as decimal USD from integer cents).
+25. **Per-screen commits** stay as they are for review.
+26. **Permission count:** the number comes from `templates/burncheck-readonly.yaml` (36 actions per SPEC). Figma copy says 36 to match SPEC. The web UI reads the count from the template at build time once the template exists (prompt 8); until then the copy omits the number.
