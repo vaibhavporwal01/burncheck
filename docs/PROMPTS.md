@@ -145,7 +145,10 @@ Gateway HTTP + WebSocket, Lambda functions with SnapStart, the scanner role limi
 sts:AssumeRole on arn:aws:iam::*:role/BurnCheckReadOnly-*, SSM Parameter Store SecureString
 for secrets (no Secrets Manager), the kill switch at both levels (a soft SSM parameter, and a
 hard deny-all policy created detached and never attached by CDK), budget alarms. Add GitHub OIDC deploy role and a deploy workflow for a
-dev stage. Only cdk synth and cdk diff, do not deploy.
+dev stage. Give each service domain/, application/, adapters/ and entry/ packages, and add
+ArchUnit layer rules (CLAUDE.md "Architecture and folder structure"): domain must not depend
+on application, adapters or Spring; application must not depend on adapters; services must
+not import each other's adapters. Only cdk synth and cdk diff, do not deploy.
 ```
 
 **8. Student role template**
@@ -187,10 +190,11 @@ Firebase ID tokens and App Check, ownership checks on every resource (404 when n
 Bean Validation, RFC 9457 errors, Bucket4j rate limits, idempotency filter backed by DynamoDB
 (client Idempotency-Key, plus a per-link 5-minute dedupe on scan triggers), JPA entities and
 Flyway migrations for Aurora DSQL (UUID keys, no sequences, OCC retry on 40001), springdoc.
-Add a contract test that fails if the controllers drift from openapi.yaml, and ArchUnit rules
-for module boundaries (only services/scanner may call STS). Integration tests for auth and
-ownership on Testcontainers Postgres, avoiding what DSQL lacks (FKs, sequences, triggers, temp
-tables, JSONB indexes), plus a nightly CI job that runs them against a real dev DSQL cluster.
+Add a contract test that fails if the controllers drift from openapi.yaml, and the ArchUnit
+STS rule (only services/scanner may call STS; the layer rules exist since prompt 7).
+Integration tests for auth and ownership on Testcontainers Postgres, avoiding what DSQL lacks
+(FKs, sequences, triggers, temp tables, JSONB indexes), plus a nightly CI job that runs them
+against a real dev DSQL cluster.
 ```
 
 **12. Pipeline, schedules, notifications**

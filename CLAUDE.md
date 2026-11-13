@@ -43,6 +43,32 @@ The repo docs are the source of truth (over Figma and over any exported copy of 
 
 **Android** (`apps/android`, later): Kotlin, Compose, Hilt, Retrofit, Room, Custom Tabs, FCM, Glance. minSdk 26, targetSdk 36.
 
+## Architecture and folder structure
+
+Clean architecture. Dependencies point inward only: outer layers depend on inner layers, never the reverse.
+
+Layers:
+- Domain: pure types and rules. Money as integer USD cents, runway and burn calculations, finding severity. No framework imports. services/common holds the shared domain: domain types, money, errors, the check registry (names, severities, fix text), and security helpers that do not use AWS. Each service also has its own domain/ package for rules that belong only to it.
+- Application: use cases (run a scan, connect an account, ask the AI). Depends only on domain and on port interfaces.
+- Adapters: REST controllers (services/api), AWS SDK clients (scanner), Groq and Bedrock clients (ai), FCM and SES (notifier), JPA and DynamoDB repositories. They implement the ports and hold no business rules. AWS SDK clients live in each service's own adapters, never in services/common.
+- Entry points: Lambda handlers, API Gateway routes, Next.js pages. Keep them thin; they call use cases.
+
+Folder layout:
+- apps/web: Next.js App Router, features grouped by screen, shared UI in components/ui (shadcn primitives) and components/bc (BurnCheck components, per docs/DESIGN.md)
+- services/api, services/scanner, services/ai, services/notifier: each has domain/, application/, adapters/, and entry/ packages
+- services/common: domain types, money, errors, the check registry (names, severities, fix text), and security helpers that do not use AWS. Check implementations stay in services/scanner. Each service keeps its own domain/ package as well.
+- buildSrc: Gradle convention plugin for all Java modules
+- templates/: the read-only CloudFormation role template. Its allowlist test is apps/web/lib/policy.test.ts for now and moves to a Gradle test in prompt 8.
+- infra/: CDK stacks in Java, synth and diff only until I approve a deploy
+- api/openapi.yaml: the API contract, changed before the code
+
+Rules (ArchUnit tests are added in prompt 7; until then these are targets, not enforced):
+- domain must not depend on application, adapters, or Spring
+- application must not depend on adapters
+- services must not import each other's adapters; they share only services/common or an API contract
+
+Money and time: store cents and UTC instants. Money is formatted for display in the web app and Android, and in notifier templates server-side in USD only.
+
 ## Repo layout
 
 ```
@@ -60,7 +86,8 @@ burncheck/
     scanner/       scan workers, checks, pricing
     ai/            Spring AI service
     notifier/
-    common/        shared domain, AWS clients, security utils
+    common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS
+  buildSrc/        Gradle convention plugin for all Java modules (built)
   infra/           CDK (Java)
   templates/       student IAM role CloudFormation template
   .github/workflows/

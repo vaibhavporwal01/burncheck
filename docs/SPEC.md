@@ -401,7 +401,7 @@ burncheck/
   apps/web/          Next.js
   apps/android/      Kotlin, Compose (later)
   services/
-    common/          domain model, check registry, AWS clients, security utils
+    common/          domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS
     api/             Spring Boot API (Lambda + SnapStart)
     scanner/         scan workers (Java 21, SDK v2), checks, pricing
     ai/              Spring AI service + evals
