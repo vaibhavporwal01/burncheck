@@ -1,0 +1,121 @@
+{
+  "$comment": "Shared with Android (bottom sheet). Placeholders: {externalId} {roleName} {count}. Steps never mention a permission count other than {count}.",
+  "title": "Set up read-only access",
+  "subtitle": "About 5 minutes. You do this once for each AWS account.",
+  "beforeYouStart": [
+    {
+      "ok": true,
+      "text": "Sign in as the root user, or an IAM user with admin rights. A limited user cannot create roles."
+    },
+    { "ok": true, "text": "The role is free. BurnCheck never creates anything that costs money." },
+    {
+      "ok": false,
+      "text": "AWS Academy Learner Lab and AWS Educate starter accounts block IAM roles, so they cannot connect."
+    }
+  ],
+  "tabs": [
+    {
+      "id": "cloudformation",
+      "label": "CloudFormation",
+      "badge": "recommended",
+      "steps": [
+        {
+          "title": "Sign in to the right account",
+          "body": "Open console.aws.amazon.com and sign in to the account that holds your credits. Click your name at the top right and check the 12-digit account ID."
+        },
+        {
+          "title": "Open the CloudFormation link",
+          "body": "Click Open AWS CloudFormation below. It opens a Quick create stack page with the template, role name and your external ID already filled in. Do not change any field.",
+          "path": "CloudFormation › Stacks › Quick create stack"
+        },
+        {
+          "title": "Check what it creates",
+          "body": "Under Parameters you will see ExternalId {externalId}. The template creates one IAM role, {roleName}, with {count} read-only actions and nothing else."
+        },
+        {
+          "title": "Tick the acknowledgement",
+          "body": "At the bottom, tick “I acknowledge that AWS CloudFormation might create IAM resources with custom names.” AWS asks this for any template that creates a role."
+        },
+        {
+          "title": "Click Create stack",
+          "body": "The status changes from CREATE_IN_PROGRESS to CREATE_COMPLETE in about a minute. The Events tab shows each step."
+        },
+        {
+          "title": "Come back to this tab",
+          "body": "BurnCheck finds the role on its own and starts your first scan. There is nothing to copy or paste."
+        }
+      ],
+      "troubleshooting": [
+        {
+          "error": "not authorized to perform: iam:CreateRole",
+          "fix": "You are signed in as a limited IAM user. Sign in as root, or ask the account owner to create the stack."
+        },
+        {
+          "error": "ROLLBACK_COMPLETE",
+          "fix": "Open the stack's Events tab to see the reason. Delete the stack, then click Open AWS CloudFormation again."
+        },
+        {
+          "error": "Still waiting after 2 minutes",
+          "fix": "Make sure you created the stack in the account you meant to link, then paste its 12-digit account ID on the main page."
+        }
+      ],
+      "removeAccess": {
+        "body": "Delete the stack and BurnCheck loses access within a minute. Your findings stay until you delete your account.",
+        "path": "CloudFormation › Stacks › {roleName} › Delete"
+      }
+    },
+    {
+      "id": "manual",
+      "label": "Manual in IAM console",
+      "steps": [
+        {
+          "title": "Open the IAM roles page",
+          "body": "In the AWS console search bar type IAM, open it, then go to Roles and click Create role.",
+          "path": "IAM › Roles › Create role"
+        },
+        {
+          "title": "Use a custom trust policy",
+          "body": "Trusted entity type: Custom trust policy. Delete the example, paste the JSON from Copy trust policy JSON, then click Next. It lets in only the BurnCheck scanner role, and only with your external ID {externalId}.",
+          "copy": "trustPolicy"
+        },
+        {
+          "title": "Skip the managed policies",
+          "body": "Do not tick any AWS managed policy. Click Next, name the role exactly {roleName}, then click Create role."
+        },
+        {
+          "title": "Add the read-only policy",
+          "body": "Open the new role, choose Add permissions, then Create inline policy. Switch to JSON, paste the policy from Copy policy JSON ({count} read-only actions), and name it BurnCheckReadOnly.",
+          "path": "Add permissions › Create inline policy › JSON",
+          "copy": "permissionsPolicy"
+        },
+        {
+          "title": "Check the trust relationship",
+          "body": "On the role's Trust relationships tab you should see one principal, the BurnCheck scanner role, with an sts:ExternalId condition. Nothing else.",
+          "path": "IAM › Roles › {roleName} › Trust relationships"
+        },
+        {
+          "title": "Paste your account ID here",
+          "body": "Back on the main page, choose Paste your 12-digit account ID instead. BurnCheck checks the role by assuming it, then starts your first scan."
+        }
+      ],
+      "troubleshooting": [
+        {
+          "error": "not authorized to perform: iam:CreateRole",
+          "fix": "You are signed in as a limited IAM user. Sign in as root, or ask the account owner to create the role."
+        },
+        {
+          "error": "MalformedPolicyDocument",
+          "fix": "The JSON was changed while pasting. Delete everything in the editor and paste it again with Copy trust policy JSON or Copy policy JSON."
+        },
+        {
+          "error": "We couldn't verify that account",
+          "fix": "Check the role name is exactly {roleName}, the trust policy has your external ID, and the inline policy is attached. New roles can take a minute to work."
+        }
+      ],
+      "removeAccess": {
+        "body": "Delete the role and BurnCheck loses access straight away. Your findings stay until you delete your account.",
+        "path": "IAM › Roles › {roleName} › Delete"
+      }
+    }
+  ]
+}

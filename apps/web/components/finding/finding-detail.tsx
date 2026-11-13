@@ -13,6 +13,7 @@ import {
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { ConsolePath } from "@/components/bc/console-path";
 import { Money } from "@/components/bc/money";
 import { SeverityBadge } from "@/components/bc/severity-badge";
 import { ErrorState, Loading, Skeleton } from "@/components/bc/states";
@@ -156,21 +157,7 @@ function FixSteps({ steps }: { steps: Schemas["FixStep"][] }) {
                 <p className="text-body-m text-primary">
                   <span className="font-medium">{s.title}.</span> {s.body}
                 </p>
-                {s.consolePath ? (
-                  <span className="flex items-center gap-1.5 self-start">
-                    <span className="rounded-badge border border-subtle bg-inset px-2 py-0.5 num text-mono-s text-secondary">
-                      {s.consolePath}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Copy console path: ${s.consolePath}`}
-                      onClick={() => void copyText(s.consolePath!, "Console path")}
-                      className="cursor-pointer rounded-badge p-1 text-tertiary hover:bg-raised hover:text-primary"
-                    >
-                      <Copy aria-hidden size={12} strokeWidth={1.75} />
-                    </button>
-                  </span>
-                ) : null}
+                {s.consolePath ? <ConsolePath path={s.consolePath} /> : null}
               </div>
             </li>
           ),

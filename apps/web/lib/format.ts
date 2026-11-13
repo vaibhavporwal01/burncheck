@@ -48,3 +48,8 @@ export function dateTime(iso: string): string {
     hour12: false,
   });
 }
+
+/** "bc_9Kx2Qm…4T" style: enough to recognise, not enough to read over a shoulder. */
+export function maskExternalId(id: string): string {
+  return id.length <= 12 ? id : `${id.slice(0, 7)}…${id.slice(-4)}`;
+}

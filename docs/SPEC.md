@@ -37,7 +37,7 @@ v1 ships 26 checks, a web app, an Android companion and smart alerts, all on one
 **Setup guide for first-timers.** A "New to AWS?" card on Connect AWS opens a drawer (web) or bottom sheet (Android) with two tabs and the same checks on both platforms:
 
 - **CloudFormation (recommended):** 6 steps, from checking the 12-digit account ID to CREATE\_COMPLETE, each with its console path (for example CloudFormation › Stacks › Quick create stack).
-- **Manual in IAM console:** Roles › Create role › Another AWS account (BurnCheck's account ID) › Require external ID › no managed policies › inline read-only policy from "Copy policy JSON" › paste the role ARN back.
+- **Manual in IAM console:** Roles › Create role › Custom trust policy from "Copy trust policy JSON" (only the exact scanner role ARN, with this link's ExternalId, same as the template; never "Another AWS account", which would trust the whole account) › no managed policies › role name `BurnCheckReadOnly-<suffix>` › inline read-only policy from "Copy policy JSON" › check Trust relationships › paste the 12-digit account ID into the manual fallback. The API returns `scannerRoleArn` on the link for this.
 - **Before you start:** sign in as root or an admin user; the role costs nothing; AWS Academy Learner Lab and AWS Educate starter accounts cannot create IAM roles, and the guide says so up front.
 - **Troubleshooting:** `iam:CreateRole` denied, `ROLLBACK_COMPLETE`, and no connection after 2 minutes, each with its fix. Revoking access = delete the stack.
 

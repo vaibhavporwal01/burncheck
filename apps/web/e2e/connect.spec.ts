@@ -32,3 +32,29 @@ test("add an account: connect, first scan with live progress, then the report", 
   await report.click();
   await expect(page).toHaveURL(/\/app$/);
 });
+
+test("setup guide drawer works from the keyboard", async ({ page }) => {
+  await page.goto("/connect");
+  const trigger = page.getByRole("button", { name: "Open the setup guide" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+
+  const drawer = page.getByRole("dialog", { name: "Set up read-only access" });
+  await expect(drawer).toBeVisible();
+  const cfn = drawer.getByRole("tab", { name: /CloudFormation/ });
+  await cfn.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(drawer.getByRole("tab", { name: "Manual in IAM console" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(drawer.getByRole("button", { name: "Copy trust policy JSON" })).toBeVisible();
+
+  // Focus stays inside the drawer.
+  for (let i = 0; i < 25; i++) await page.keyboard.press("Tab");
+  expect(await drawer.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
+});

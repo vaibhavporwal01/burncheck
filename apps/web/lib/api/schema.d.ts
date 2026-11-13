@@ -775,6 +775,8 @@ export interface components {
       /** @description Per-link ExternalId. Only ever returned to the link owner. */
       externalId: string;
       roleName: string;
+      /** @description The exact BurnCheck scanner role the student's role must trust. The manual setup guide builds its trust policy from this (never the whole account). */
+      scannerRoleArn: string;
       /**
        * Format: uri
        * @description CloudFormation quick-create URL for this link.

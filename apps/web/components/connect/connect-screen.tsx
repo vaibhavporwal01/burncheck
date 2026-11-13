@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { ErrorState, Skeleton } from "@/components/bc/states";
 import { OnboardingShell } from "@/components/onboarding/onboarding-shell";
+import { SetupGuide } from "./setup-guide";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import permissions from "@/content/permissions.json";
@@ -28,7 +29,7 @@ import {
 } from "@/lib/api/hooks";
 import { useAuth } from "@/lib/auth/store";
 import { copyText } from "@/lib/clipboard";
-import { maskAccountId } from "@/lib/format";
+import { maskAccountId, maskExternalId } from "@/lib/format";
 import policy from "@/lib/generated/readonly-policy.json";
 import { cn } from "@/lib/utils";
 import { safeConsoleUrl } from "@/lib/validation";
@@ -41,10 +42,7 @@ const accountIdSchema = z
   .trim()
   .regex(/^\d{12}$/, "An AWS account ID is exactly 12 digits.");
 
-/** "bc_9Kx2Qm…4T" style: enough to recognise, not enough to read over a shoulder. */
-export function maskExternalId(id: string): string {
-  return id.length <= 12 ? id : `${id.slice(0, 7)}…${id.slice(-4)}`;
-}
+export { maskExternalId };
 
 const sha = `${policy.sha256.slice(0, 4)}…${policy.sha256.slice(-4)}`;
 
@@ -402,7 +400,7 @@ function usePendingLink() {
   };
 }
 
-export function ConnectScreen({ guide }: { guide?: React.ReactNode }) {
+export function ConnectScreen() {
   const email = useAuth((s) => s.user?.email ?? null);
   const pending = usePendingLink();
   const link = useLink(pending.id);
@@ -487,7 +485,7 @@ export function ConnectScreen({ guide }: { guide?: React.ReactNode }) {
       </div>
 
       <aside className="flex w-[360px] shrink-0 flex-col gap-4">
-        {guide}
+        <SetupGuide link={l} />
         <CanAndCannot />
         <PolicyFacts />
         <PolicyJsonDialog />

@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 import type { Schemas } from "@/lib/api/client";
 import policy from "@/lib/generated/readonly-policy.json";
 import { db } from "./db";
+import { MOCK_SCANNER_ROLE_ARN } from "./fixtures";
 
 /** Connect AWS mocks: create a pending link, auto-connect, manual verify, callback. */
 const API = "*/v1";
@@ -72,7 +73,7 @@ export const connectHandlers = [
       param_ExternalId: externalId,
       param_LinkSuffix: suffix,
       param_BurnCheckUserEmail: "student@example.com",
-      param_BurnCheckScannerRoleArn: "arn:aws:iam::715605081084:role/burncheck-scanner",
+      param_BurnCheckScannerRoleArn: MOCK_SCANNER_ROLE_ARN,
     });
     const link: Schemas["Link"] = {
       id,
@@ -82,6 +83,7 @@ export const connectHandlers = [
       status: "pending",
       externalId,
       roleName,
+      scannerRoleArn: MOCK_SCANNER_ROLE_ARN,
       quickCreateUrl: `${quick.toString()}#/stacks/quickcreate?${params}`,
       templateSha256: policy.sha256,
       createdAt: new Date().toISOString(),
