@@ -8,9 +8,9 @@ Status of the 20 loopholes in SPEC "Security review: loopholes and fixes" (the f
 | 2 | Chat tool IDOR | Open | |
 | 3 | SSRF in the tutorial fetcher | Open | |
 | 4 | Spoofed auto-connect callbacks | Open | |
-| 5 | Phishing a victim into deploying an attacker's link | Open | |
+| 5 | Phishing a victim into deploying an attacker's link | In progress (web) | Template puts the BurnCheck user email in the role description (`templates/burncheck-readonly.yaml`); Connect shows the email on the waiting card and the connected account alias plus masked id before the first scan (`connect-screen.test.tsx`). Server-side alias check: prompt 8. |
 | 6 | Overbroad GitHub OIDC trust | Open | |
-| 7 | XSS on the website | Open | |
+| 7 | XSS on the website | Open (partial) | Nonce-based CSP with `strict-dynamic`, no `unsafe-inline` scripts, `frame-ancestors 'none'` (ADR 0002; `lib/security/csp.test.ts`, `e2e/security.spec.ts` checks headers and zero violations on main routes). AWS strings render as React text only. Still open: AI answer sanitisation (prompt 13). |
 | 8 | Role name collision | Open | |
 | 9 | Leaderboard gaming | Deferred (Events are v2) | |
 | 10 | Denial of wallet on AI | Open | |
@@ -18,9 +18,9 @@ Status of the 20 loopholes in SPEC "Security review: loopholes and fixes" (the f
 | 12 | Lock-screen leaks | Open | |
 | 13 | AI-written destructive commands | Open | |
 | 14 | False sense of safety from previews | Open | |
-| 15 | Template tampering | Open | |
-| 16 | Verify endpoint as an oracle | Open | |
+| 15 | Template tampering | In progress | Connect shows the template SHA-256; `lib/policy.test.ts` pins template = SPEC allowlist = generated JSON, and CI fails on drift. Still open: immutable versioned S3 hosting of the template (prompt 8). |
+| 16 | Verify endpoint as an oracle | In progress (web) | Every verify failure shows one generic message, and 429 shows the retry time (`connect-screen.test.tsx`). Server-side rate limit and uniform responses: prompt 8. |
 | 17 | IAM propagation delay | Open | |
-| 18 | App Check debug token in a release build | Open | |
+| 18 | App Check debug token in a release build | In progress (web done) | Web: debug token only when `NODE_ENV=development` and `NEXT_PUBLIC_APPCHECK_DEBUG=true` (`lib/firebase/client.ts`); CI `check:release` fails if the production bundle assigns `FIREBASE_APPCHECK_DEBUG_TOKEN`. Android: later. |
 | 19 | Personal data in AI prompts | Open | |
 | 20 | Play account deletion rule | Open | |

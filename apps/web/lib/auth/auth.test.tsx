@@ -96,3 +96,11 @@ describe("sign out", () => {
     await signInWithGoogle();
   });
 });
+
+describe("mock sign-in guard", () => {
+  it("refuses mock auth unless API mocking is on", async () => {
+    const { assertAuthModeAllowed } = await import("@/lib/firebase/config");
+    expect(() => assertAuthModeAllowed(true)).not.toThrow();
+    expect(() => assertAuthModeAllowed(false)).toThrow(/only allowed together with API mocking/);
+  });
+});

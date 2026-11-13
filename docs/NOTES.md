@@ -57,3 +57,11 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 | `NEXT_PUBLIC_SOURCE_URL` (optional) | Shows "Scanner source on GitHub" on the landing page when set. |
 
 - All of these are `NEXT_PUBLIC_*`, so they ship in the browser bundle and must never hold secrets. Server-side secrets go in SSM Parameter Store (CLAUDE.md rule 4).
+
+## Prompt 6: Sign-in, Connect AWS, first scan, setup guide
+
+- Built Firebase Google sign-in (popup, redirect fallback, safe `next=`), App Check on the client (enforcement still off), the `/app` and `/connect` auth gate, sign-out that clears cached data. A nonce CSP in `proxy.ts` plus hardening headers (ADR 0002). The read-only role template with an allowlist test and generated policy JSON; UI copy reads "36" from it. Connect AWS on mocks (pending link, quick-create link, auto-connect polling, 12-digit fallback with one generic error). First scan with a `ScanProgressSource` interface and a mock timer source (two regions fail once and retry). The setup guide drawer with CloudFormation and Manual IAM tabs. 159 Vitest and 21 Playwright tests.
+- Contract changes: `Link.scannerRoleArn` (for the manual trust policy) and a mocked `GET /scans/{id}`.
+- Docs over Figma: the Manual IAM tab uses a custom trust policy and ends at the 12-digit account ID fallback (DECISIONS #29); Figma 29:2012 still shows "Another AWS account" and "paste the role ARN". The setup guide says "36 read-only actions" from the template, not Figma's "30". The CloudTrail hint says the session name starts with `burncheck-` instead of a made-up full name.
+- Fixed along the way: MSW's worker now starts once per page; a second `worker.start()` after client navigation from `/app` to `/connect` never resolved and left the page blank.
+- Open: please try real Google sign-in on localhost (`pnpm --dir apps/web dev`). Figma frames still to update by hand: 29:2012 / 29:2500 manual steps, plus the earlier runway and permission-count nodes.

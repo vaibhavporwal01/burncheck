@@ -39,4 +39,11 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 23. **Auto-connect callback:** the CloudFormation template generates the `Idempotency-Key` for `POST /links/callback` (prompt 8).
 24. **Export report** on Home is a CSV of open findings (formula-escaped, money as decimal USD from integer cents).
 25. **Per-screen commits** stay as they are for review.
-26. **Permission count:** the number comes from `templates/burncheck-readonly.yaml` (36 actions per SPEC). Figma copy says 36 to match SPEC. The web UI reads the count from the template at build time once the template exists (prompt 8); until then the copy omits the number.
+26. **Permission count:** the number comes from `templates/burncheck-readonly.yaml` (36 actions per SPEC). Figma copy says 36 to match SPEC. The web UI reads the count from the template at build time (`pnpm gen:policy`); the template was pulled forward into prompt 6, see #28.
+
+## 2026-11-13: prompt 6 (sign-in, Connect AWS, first scan, setup guide)
+
+27. **CSP:** a per-request nonce set in `apps/web/proxy.ts`, not a static header (ADR 0002). Costs: `cacheComponents` and `partialPrefetching` are off and pages render dynamically.
+28. **Role template pulled forward** from prompt 8: `templates/burncheck-readonly.yaml` exists now with the 36 SPEC actions, an allowlist test and generated policy JSON. The auto-connect callback custom resource is still prompt 8.
+29. **Manual IAM setup uses a custom trust policy** naming only the exact scanner role ARN with this link's ExternalId (same as the template), never "Another AWS account". It ends at the existing 12-digit account ID fallback, not a role-ARN paste. `Link.scannerRoleArn` was added to the API for this. SPEC "Setup guide" updated.
+30. **Mock sign-in** (`NEXT_PUBLIC_AUTH_MODE=mock`) is for tests and previews only and the app refuses to start with it unless API mocking is on.

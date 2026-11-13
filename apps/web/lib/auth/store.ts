@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { AUTH_MODE } from "@/lib/firebase/config";
+import { assertAuthModeAllowed, AUTH_MODE } from "@/lib/firebase/config";
 
 export interface AuthUser {
   uid: string;
@@ -57,6 +57,8 @@ export function initAuth() {
   if (started || typeof window === "undefined") return;
   started = true;
   if (AUTH_MODE === "mock") {
+    // A fake signed-in user must never reach a real API (DECISIONS #30).
+    assertAuthModeAllowed(process.env.NEXT_PUBLIC_API_MOCKING !== "disabled");
     useAuth.setState(
       readMockSignedOut()
         ? { status: "signedOut", user: null }
