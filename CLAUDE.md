@@ -1,0 +1,112 @@
+# BurnCheck
+
+BurnCheck scans a student's AWS account with read-only access. It finds what is burning credits, flags security issues, shows how long the remaining credits will last, and gives step-by-step fixes. The web app is the main product, and an Android companion comes later.
+
+Full product spec: `docs/SPEC.md`. Design system and screen links: `docs/DESIGN.md`. Build order: `docs/PROMPTS.md`.
+Read the relevant section of these before you start a task. Do not re-derive decisions that are already made there.
+
+## Stack (decided, do not swap without asking)
+
+**Web** (`apps/web`)
+- Next.js App Router with TypeScript in strict mode
+- Tailwind CSS and shadcn/ui
+- TanStack Query for data fetching, Zod for validation, Recharts for charts
+- lucide-react for icons, next-themes for theming
+- Geist and Geist Mono fonts
+- MSW mocks until the real API exists
+- Hosted on Amplify, behind CloudFront and WAF
+
+**API** (`services/api`)
+- Spring Boot 3 on Java 21, running on Lambda with SnapStart, behind API Gateway (HTTP and WebSocket)
+- Spring Security as an OAuth2 resource server that validates Firebase ID tokens
+- Bean Validation for input, RFC 9457 problem+json for errors
+- springdoc for API docs, Bucket4j for rate limits
+
+**Data**
+- Aurora DSQL through Spring Data JPA, using the DSQL Hibernate dialect and the DSQL JDBC connector (IAM auth)
+- UUID primary keys, no sequences, no foreign-key reliance. Retry on OCC conflicts (SQLSTATE 40001). Migrations with Flyway.
+- DynamoDB for idempotency keys, quotas and the AI response cache
+
+**Scan pipeline** (`services/scanner`)
+- SQS queue with a DLQ; Lambda workers using AWS SDK v2, virtual threads and Powertools for Java
+- EventBridge Scheduler for scheduled scans
+
+**Notifications** (`services/notifier`): FCM for push, SES for email.
+
+**AI** (`services/ai`)
+- Spring AI with Groq as primary (gpt-oss-120b) and Bedrock Nova Lite as fallback, switched by a Resilience4j circuit breaker
+- Tools are allowlisted and every tool call is scoped to the current user
+
+**Infra** (`infra`): AWS CDK in Java, Gradle multi-module.
+
+**CI**: GitHub Actions authenticating to AWS through OIDC. No long-lived AWS keys anywhere.
+
+**Android** (`apps/android`, later): Kotlin, Compose, Hilt, Retrofit, Room, Custom Tabs, FCM, Glance. minSdk 26, targetSdk 36.
+
+## Repo layout
+
+```
+burncheck/
+  CLAUDE.md
+  .mcp.json
+  docs/            SPEC.md, DESIGN.md, PROMPTS.md, GETTING_STARTED.md, adr/
+  brand/           logo, favicon, app icons (source of truth)
+  scripts/         doctor.sh (dev setup check)
+  api/             openapi.yaml (source of truth for web + android clients)
+  apps/web/        Next.js app
+  apps/android/    later
+  services/
+    api/           Spring Boot REST + WebSocket
+    scanner/       scan workers, checks, pricing
+    ai/            Spring AI service
+    notifier/
+    common/        shared domain, AWS clients, security utils
+  infra/           CDK (Java)
+  templates/       student IAM role CloudFormation template
+  .github/workflows/
+```
+
+## Commands
+
+- Web: `pnpm --dir apps/web dev | build | lint | test | test:e2e`
+- Backend: `./gradlew build`, `./gradlew test`, `./gradlew :services:api:bootRun`
+- Infra: `cd infra && cdk synth && cdk diff` (never `cdk deploy` unless I say so)
+- OpenAPI client: `pnpm --dir apps/web gen:api` (regenerate after any `api/openapi.yaml` change)
+
+## Security rules (non-negotiable)
+
+1. **Never write to a student account.** The student role allows only the ~30 read-only actions listed in SPEC "Security baseline". If a check needs a new permission, stop and ask.
+2. **Scanner role scope.** The scanner role may only call `sts:AssumeRole` on `arn:aws:iam::*:role/BurnCheckReadOnly-*`. Every call passes the per-link ExternalId, and sessions last 15 minutes.
+3. **Ownership checks.** Every request verifies that the Firebase uid owns the account link, scan, finding or chat it touches. This includes ids sent as Quick Ask context. Return 404, not 403, for resources the caller does not own.
+4. **No secrets in code, logs or prompts.** Secrets come from SSM/Secrets Manager. Logs pass through the redaction filter. Never log ARNs together with account ids in the clear, or tokens, or raw AI prompts.
+5. **Treat AWS data as untrusted.** Resource names, tags and descriptions go into the AI as quoted data, never as instructions. Escape them in UI rendering.
+6. **Validate every input** with Bean Validation (backend) and Zod (web). Unknown JSON fields are rejected.
+7. **Rate limits and quotas** go through Bucket4j and DynamoDB, keyed by uid and by IP.
+8. **Idempotency.** Scan triggers and webhooks require an Idempotency-Key.
+9. **Auth.** Firebase JWT plus App Check on every API call, with HSTS and a strict CSP on the web app.
+10. The 20 loopholes in SPEC "Security review" are acceptance criteria. Items 1 to 7 must be closed before any public deploy.
+
+## Design rules
+
+- Use only the tokens in `docs/DESIGN.md`, through CSS variables. **No raw hex in components.**
+- Look and feel: AWS-console style, dense, calm, navy surfaces. Ember is the brand/action color, Mint means "fixed / saved", severity colors carry meaning only.
+- Avoid the generic AI look: no gradients on surfaces, no glassmorphism, no emoji in the UI, no oversized rounded cards.
+- Numbers (money, counts, ARNs, regions) use Geist Mono with `tabular-nums`.
+- Every screen must work in both dark and light, at 1280px and 1440px wide, and be keyboard accessible (WCAG AA).
+- Money:
+  - Store and compute in integer USD cents; never use floats for money.
+  - USD is the default display. INR is display-only, uses the cached daily rate, and is labelled an estimate. Use the shared `formatMoney(cents, currency)` helper, never ad-hoc formatting.
+- Logo and icons come from `brand/` (see DESIGN.md 1a). Don't redraw them.
+- Quick Ask is global: the launcher appears on every signed-in screen, and Ctrl/Cmd+J opens it from anywhere. See DESIGN.md.
+
+## How to work
+
+- For anything bigger than one file, use plan mode first (Shift+Tab). Show the plan, then implement.
+- Keep changes small. One prompt from PROMPTS.md is roughly one PR.
+- Write tests with the code:
+  - Backend: JUnit 5, Testcontainers where needed, ArchUnit for module boundaries
+  - Web: Vitest + Testing Library, Playwright for flows
+- Before saying a task is done, run lint, typecheck and tests, and report the results.
+- Use conventional commits (`feat(web): ...`, `fix(scanner): ...`). Do not push or deploy unless asked.
+- Record architecture decisions in `docs/adr/NNNN-title.md` (short: context, decision, consequences).
+- If the spec and the code disagree, stop and ask. Do not quietly pick one.

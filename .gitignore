@@ -1,0 +1,33 @@
+# deps and builds
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+build/
+.gradle/
+**/build/
+cdk.out/
+coverage/
+playwright-report/
+test-results/
+
+# env and secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.pem
+*.p12
+*.jks
+google-services.json
+service-account*.json
+
+# IDE and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# local Claude settings
+.claude/settings.local.json
