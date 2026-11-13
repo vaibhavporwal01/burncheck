@@ -37,3 +37,23 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 - Contract changes (additive): `ChatMessage.trace` (tool calls, provider, model, number check) and `ChatResponse.quota`, for the Ask transparency panel in Figma 13:757. Mocks added preview, plans, teardown, act now, settings, admin, a second link in `access_lost`, and DELETE /links and /me.
 - Docs over Figma: Plan drops the "Against your credits" runway cell (DECISIONS #5). History adds the credits runway chart (Figma shows only burn rate) and uses API ranges 30d/90d/12m instead of 7/30/90 days. Settings and Landing omit the permission count (rule 1, until prompt 8). Toggles are ember, not Figma's mint (mint = fixed/saved). Admin has no "Trigger kill switch" button: it's a runbook step (DECISIONS #10), so the page shows status only. Learn cards are skipped (v2). Prompts 5's frames were built from Figma screenshots plus the existing tokens and components, to save the MCP budget.
 - Not done or open: prompt 5's text asks to stop after each screen for review. Per your instruction I kept going, but each screen is a separate commit for review. Teardown "Fix steps" links to the finding instead of a console URL. "Add account" stays disabled until Connect AWS (prompt 6). Admin scan counts are last 7 days, because `AdminOverview` has no "scans today".
+
+## Firebase config (before prompt 6)
+
+- Firebase project `burn-check`: Google sign-in enabled, `localhost` authorized, App Check registered for the web app `burncheck-web` with reCAPTCHA Enterprise (Fraud Defense). **App Check enforcement stays off** in the Firebase console for now. Turn it on only once the web app sends tokens and the API verifies them (prompt 6 client, prompt 11 server). Turning it on early would block every request.
+- Real values live in `apps/web/.env.local` (git-ignored). `apps/web/.env.example` has placeholders and is the only env file committed (`apps/web/.gitignore` now allows it).
+
+| Key | What it is |
+|---|---|
+| `NEXT_PUBLIC_FIREBASE_API_KEY` | Firebase web API key. Public by design: it identifies the project, not a secret. Restrict it to our domains in Google Cloud before launch. |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Domain used for the Google sign-in redirect/popup. |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | Firebase project id. The API checks the ID token's `aud` claim against it. |
+| `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | Part of the standard web config. BurnCheck doesn't use Firebase Storage. |
+| `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | Used by FCM web push (notifications, prompt 12). |
+| `NEXT_PUBLIC_FIREBASE_APP_ID` | Identifies the web app inside the project. |
+| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | reCAPTCHA Enterprise site key used by App Check on the web. |
+| `NEXT_PUBLIC_API_MOCKING` (optional) | `disabled` turns off MSW and calls the real API. Mocks are on by default. |
+| `NEXT_PUBLIC_API_BASE_URL` (optional) | API base URL. Defaults to `/v1`. |
+| `NEXT_PUBLIC_SOURCE_URL` (optional) | Shows "Scanner source on GitHub" on the landing page when set. |
+
+- All of these are `NEXT_PUBLIC_*`, so they ship in the browser bundle and must never hold secrets. Server-side secrets go in SSM Parameter Store (CLAUDE.md rule 4).
