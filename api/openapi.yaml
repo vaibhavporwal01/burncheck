@@ -1,0 +1,2076 @@
+openapi: 3.1.0
+info:
+  title: BurnCheck API
+  version: 0.1.0
+  summary: Read-only AWS credit-burn and security scanner for students.
+  description: |
+    Source of truth for the web and Android clients. Regenerate web types with
+    `pnpm --dir apps/web gen:api` after any change.
+
+    Conventions
+    - All ids are UUIDs. AWS account ids are 12-digit strings.
+    - All money is integer **USD cents** (`*Cents`, int64). Clients format for display.
+      Where usage is unknown the API adds a `*Range` with min and max cents.
+    - Lists use cursor pagination: pass `cursor` from the previous page's `nextCursor`.
+    - Errors use RFC 9457 `application/problem+json`.
+    - Request bodies reject unknown fields (`additionalProperties: false`).
+    - Resources the caller does not own return 404, never 403.
+    - Strings that come from the scanned AWS account (resource names, tags) are
+      untrusted data. Clients must render them as text only.
+    - Scan progress is pushed over the WebSocket API (not described here); `GET /scans/{scanId}`
+      returns the same state for polling.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /v1
+security:
+  - firebase: []
+    appCheck: []
+tags:
+  - name: Session
+    description: Signed-in user, devices and account deletion.
+  - name: Links
+    description: AWS account links (max 3 per user).
+  - name: Scans
+    description: Scan triggers, status and reports.
+  - name: Findings
+    description: Findings, re-check, snooze and wrong-finding reports.
+  - name: Inventory
+    description: Billable resources and project grouping.
+  - name: Credits
+    description: Credits runway.
+  - name: Teardown
+    description: Teardown checklists.
+  - name: ActNow
+    description: Critical incident playbooks.
+  - name: History
+    description: Score, burn and savings over time.
+  - name: Settings
+    description: User settings.
+  - name: FX
+    description: Display-only exchange rate.
+  - name: AI
+    description: Tutorial preview, explain and chat.
+  - name: Plans
+    description: Saved tutorial plans.
+  - name: Admin
+    description: Admin dashboard (admin claim required).
+
+paths:
+  # ---------------------------------------------------------------- Session
+  /me:
+    get:
+      tags: [Session]
+      operationId: getMe
+      summary: Current session. Creates the user record on first call.
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [Session]
+      operationId: deleteMe
+      summary: Delete the account and all data (links, reports, chat history, tokens, quotas).
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /devices:
+    post:
+      tags: [Session]
+      operationId: registerDevice
+      summary: Register an FCM token for push.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceRegistration" }
+      responses:
+        "204": { description: Registered. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # ------------------------------------------------------------------ Links
+  /links:
+    get:
+      tags: [Links]
+      operationId: listLinks
+      summary: The caller's AWS account links (max 3).
+      responses:
+        "200":
+          description: Links.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 3
+                    items: { $ref: "#/components/schemas/Link" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [Links]
+      operationId: createLink
+      summary: Create a pending link with a fresh ExternalId and CloudFormation quick-create URL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateLinkRequest" }
+      responses:
+        "201":
+          description: Pending link.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Link" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: The user already has 3 links.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /links/callback:
+    post:
+      tags: [Links]
+      operationId: linkCallback
+      summary: Auto-connect callback sent by the student's CloudFormation stack.
+      description: |
+        Unauthenticated (called from the student's AWS account). Accepted only for a pending
+        link's ExternalId; the server then confirms by assuming the role. Rate limited per IP.
+        Always returns 202 with no body so it cannot be used as an oracle.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LinkCallback" }
+      responses:
+        "202": { description: Received. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /links/{linkId}:
+    parameters:
+      - $ref: "#/components/parameters/LinkId"
+    get:
+      tags: [Links]
+      operationId: getLink
+      summary: Get one link.
+      responses:
+        "200":
+          description: Link.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Link" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [Links]
+      operationId: deleteLink
+      summary: Disconnect and delete this link's data.
+      description: |
+        The client first guides the user through deleting the stack. The server then confirms
+        the role can no longer be assumed and deletes all data for the link.
+      responses:
+        "204": { description: Disconnected and deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /links/{linkId}/verify:
+    parameters:
+      - $ref: "#/components/parameters/LinkId"
+    post:
+      tags: [Links]
+      operationId: verifyLink
+      summary: Manual fallback. Verify by assuming the role; retries for IAM propagation (up to 30 s).
+      description: 5 verifies per hour per user. Every failure returns the same generic problem.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyLinkRequest" }
+      responses:
+        "200":
+          description: Connected link.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Link" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: Could not assume the role (generic message for every cause).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # ------------------------------------------------------------------ Scans
+  /scans:
+    get:
+      tags: [Scans]
+      operationId: listScans
+      summary: List scans for a link.
+      parameters:
+        - $ref: "#/components/parameters/LinkIdQuery"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Scans, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScanPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [Scans]
+      operationId: triggerScan
+      summary: Queue a scan. 1 per minute and 20 per day per user.
+      description: |
+        Requires an Idempotency-Key (a UUID per click). The server also dedupes per link within
+        5 minutes: a trigger inside that window returns the existing scan.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TriggerScanRequest" }
+      responses:
+        "202":
+          description: Queued (or the deduplicated existing scan).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /scans/{scanId}:
+    parameters:
+      - name: scanId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Uuid" }
+    get:
+      tags: [Scans]
+      operationId: getScan
+      summary: Get scan status.
+      responses:
+        "200":
+          description: Scan status with per-region progress.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /reports/latest:
+    get:
+      tags: [Scans]
+      operationId: getLatestReport
+      summary: Latest report for a link (Home).
+      parameters:
+        - $ref: "#/components/parameters/LinkIdQuery"
+      responses:
+        "200":
+          description: Report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # --------------------------------------------------------------- Findings
+  /findings:
+    get:
+      tags: [Findings]
+      operationId: listFindings
+      summary: Findings for a link, sorted by monthly cost then severity by default.
+      parameters:
+        - $ref: "#/components/parameters/LinkIdQuery"
+        - name: severity
+          in: query
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/Severity" }
+          style: form
+          explode: false
+        - name: status
+          in: query
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/FindingStatus" }
+          style: form
+          explode: false
+        - name: category
+          in: query
+          schema: { $ref: "#/components/schemas/FindingCategory" }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [cost, severity, newest]
+            default: cost
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Findings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /findings/{findingId}:
+    parameters:
+      - $ref: "#/components/parameters/FindingId"
+    get:
+      tags: [Findings]
+      operationId: getFinding
+      summary: Get finding detail.
+      responses:
+        "200":
+          description: Finding detail with fix steps.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Finding" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /findings/{findingId}/recheck:
+    parameters:
+      - $ref: "#/components/parameters/FindingId"
+    post:
+      tags: [Findings]
+      operationId: recheckFinding
+      summary: '"I fixed it, re-check". Re-runs only this check. The only path to Fixed.'
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Re-check result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecheckResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /findings/{findingId}/snooze:
+    parameters:
+      - $ref: "#/components/parameters/FindingId"
+    post:
+      tags: [Findings]
+      operationId: snoozeFinding
+      summary: '"Mark as expected" with a reason. Does not mark the finding Fixed.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SnoozeRequest" }
+      responses:
+        "200":
+          description: Snoozed finding.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Finding" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /findings/{findingId}/wrong-reports:
+    parameters:
+      - $ref: "#/components/parameters/FindingId"
+    post:
+      tags: [Findings]
+      operationId: reportWrongFinding
+      summary: Report a wrong finding to the admin review queue.
+      description: |
+        The server copies the check id and region from the finding. Resource names are only
+        included when `includeResourceName` is true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WrongFindingReportRequest" }
+      responses:
+        "201":
+          description: Report queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WrongFindingReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # -------------------------------------------------------------- Inventory
+  /inventory:
+    get:
+      tags: [Inventory]
+      operationId: listInventory
+      summary: Every billable resource across regions with its estimated cost.
+      parameters:
+        - $ref: "#/components/parameters/LinkIdQuery"
+        - name: service
+          in: query
+          schema:
+            type: array
+            items: { type: string, pattern: "^[a-z0-9-]{1,32}$" }
+          style: form
+          explode: false
+        - name: region
+          in: query
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/Region" }
+          style: form
+          explode: false
+        - name: projectId
+          in: query
+          schema: { $ref: "#/components/schemas/Uuid" }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [cost_desc, cost_asc, name, region, service, newest]
+            default: cost_desc
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Resources.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResourcePage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /inventory/projects:
+    get:
+      tags: [Inventory]
+      operationId: listProjects
+      summary: '"Group by project": rule-formed groups, named and explained by the AI.'
+      parameters:
+        - $ref: "#/components/parameters/LinkIdQuery"
+      responses:
+        "200":
+          description: Projects.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, ungroupedResourceCount, ungroupedMonthlyCents]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Project" }
+                  ungroupedResourceCount: { type: integer, minimum: 0 }
+                  ungroupedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /inventory/projects/{projectId}:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Uuid" }
+    get:
+      tags: [Inventory]
+      operationId: getProject
+      summary: Get one project group.
+      responses:
+        "200":
+          description: Project.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # ---------------------------------------------------------------- Credits
+  /credits/runway:
+    get:
+      tags: [Credits]
+      operationId: getRunway
+      summary: Remaining credits, plan expiry and projected run-out date.
+      parameters:
+        - $ref: "#/components/parameters/LinkIdQuery"
+      responses:
+        "200":
+          description: Runway.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Runway" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # --------------------------------------------------------------- Teardown
+  /teardown:
+    post:
+      tags: [Teardown]
+      operationId: startTeardown
+      summary: Run a teardown checklist scan (optionally against a saved plan).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartTeardownRequest" }
+      responses:
+        "202":
+          description: Checklist (items fill in as the check runs).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Teardown" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /teardown/{teardownId}:
+    parameters:
+      - name: teardownId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Uuid" }
+    get:
+      tags: [Teardown]
+      operationId: getTeardown
+      summary: Get a teardown checklist.
+      responses:
+        "200":
+          description: Checklist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Teardown" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # ---------------------------------------------------------------- Act now
+  /act-now:
+    get:
+      tags: [ActNow]
+      operationId: listIncidents
+      summary: Open critical incidents (leaked key, strange region) for a link.
+      parameters:
+        - $ref: "#/components/parameters/LinkIdQuery"
+      responses:
+        "200":
+          description: Incidents.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Incident" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /act-now/{incidentId}:
+    parameters:
+      - $ref: "#/components/parameters/IncidentId"
+    get:
+      tags: [ActNow]
+      operationId: getIncident
+      summary: Get an incident.
+      responses:
+        "200":
+          description: Incident with its ordered steps.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Incident" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /act-now/{incidentId}/steps/{stepId}:
+    parameters:
+      - $ref: "#/components/parameters/IncidentId"
+      - name: stepId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Uuid" }
+    patch:
+      tags: [ActNow]
+      operationId: updateIncidentStep
+      summary: Tick a step off (or untick it). Resolution still requires a re-check.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [done]
+              properties:
+                done: { type: boolean }
+      responses:
+        "200":
+          description: Updated incident.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Incident" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # ---------------------------------------------------------------- History
+  /history:
+    get:
+      tags: [History]
+      operationId: getHistory
+      summary: Score and burn over time, credits runway series, fixed timeline, $ saved.
+      parameters:
+        - $ref: "#/components/parameters/LinkIdQuery"
+        - name: range
+          in: query
+          schema:
+            type: string
+            enum: [30d, 90d, 12m]
+            default: 30d
+      responses:
+        "200":
+          description: History.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/History" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # --------------------------------------------------------------- Settings
+  /settings:
+    get:
+      tags: [Settings]
+      operationId: getSettings
+      summary: Get settings.
+      responses:
+        "200":
+          description: Settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      tags: [Settings]
+      operationId: updateSettings
+      summary: Partial update; omitted fields are unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SettingsPatch" }
+      responses:
+        "200":
+          description: Updated settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # --------------------------------------------------------------------- FX
+  /fx/usd-inr:
+    get:
+      tags: [FX]
+      operationId: getUsdInrRate
+      summary: Cached daily USD->INR reference rate (Frankfurter / ECB). Display only.
+      responses:
+        "200":
+          description: Rate.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FxRate" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # --------------------------------------------------------------------- AI
+  /ai/preview:
+    post:
+      tags: [AI]
+      operationId: previewTutorialCost
+      summary: Tutorial cost preview. Paste a tutorial URL or its steps.
+      description: 10 per user per day. Money figures come from the pricing engine, never the model.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TutorialPreviewRequest" }
+      responses:
+        "200":
+          description: Preview.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TutorialPreview" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422":
+          description: The tutorial could not be parsed (never a guess).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /ai/explain/{findingId}:
+    parameters:
+      - $ref: "#/components/parameters/FindingId"
+    post:
+      tags: [AI]
+      operationId: explainFinding
+      summary: '"Explain simply" for one finding.'
+      responses:
+        "200":
+          description: Explanation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Explanation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /ai/chat:
+    post:
+      tags: [AI]
+      operationId: chat
+      summary: Ask BurnCheck. Returns the full answer in one response (no streaming in v1).
+      description: |
+        Used by both Quick Ask and the full Ask page. `context` ids are ownership-checked
+        before any tool uses them (404 if not owned). 20 messages per user per day.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatRequest" }
+      responses:
+        "200":
+          description: Assistant reply.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /ai/conversations/{conversationId}:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Uuid" }
+    get:
+      tags: [AI]
+      operationId: getConversation
+      summary: Load a conversation (expires 7 days after the last message).
+      responses:
+        "200":
+          description: Conversation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # ------------------------------------------------------------------ Plans
+  /plans:
+    get:
+      tags: [Plans]
+      operationId: listPlans
+      summary: List saved plans.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Saved plans.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlanPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [Plans]
+      operationId: savePlan
+      summary: '"Save as plan": keep a preview and its cleanup list.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SavePlanRequest" }
+      responses:
+        "201":
+          description: Saved plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /plans/{planId}:
+    parameters:
+      - name: planId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Uuid" }
+    get:
+      tags: [Plans]
+      operationId: getPlan
+      summary: Get a saved plan.
+      responses:
+        "200":
+          description: Plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [Plans]
+      operationId: deletePlan
+      summary: Delete a saved plan.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  # ------------------------------------------------------------------ Admin
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: adminListUsers
+      summary: Users and their linked accounts. Requires the admin claim.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Users.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /admin/overview:
+    get:
+      tags: [Admin]
+      operationId: adminOverview
+      summary: Scan failures, AI spend against the cap and kill switch status.
+      responses:
+        "200":
+          description: Overview.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminOverview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /admin/wrong-reports:
+    get:
+      tags: [Admin]
+      operationId: adminListWrongReports
+      summary: Wrong-finding review queue.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/WrongReportStatus" }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Reports.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WrongFindingReportPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /admin/wrong-reports/{reportId}:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Uuid" }
+    patch:
+      tags: [Admin]
+      operationId: adminUpdateWrongReport
+      summary: Accept or reject a wrong-finding report.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/WrongReportStatus" }
+      responses:
+        "200":
+          description: Updated report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WrongFindingReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Problem" }
+
+components:
+  securitySchemes:
+    firebase:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Firebase ID token.
+    appCheck:
+      type: apiKey
+      in: header
+      name: X-Firebase-AppCheck
+      description: Firebase App Check token.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A UUID generated per user click.
+      schema: { $ref: "#/components/schemas/Uuid" }
+    LinkId:
+      name: linkId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    LinkIdQuery:
+      name: linkId
+      in: query
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    FindingId:
+      name: findingId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    IncidentId:
+      name: incidentId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uuid" }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from the previous page's `nextCursor`.
+      schema: { type: string, maxLength: 512 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+
+  headers:
+    RetryAfter:
+      description: Seconds until the request may be retried.
+      schema: { type: integer, minimum: 0 }
+
+  responses:
+    Problem:
+      description: Error.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    BadRequest:
+      description: Validation failed (including unknown fields).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unauthorized:
+      description: Missing or invalid Firebase ID token or App Check token.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: Not found, or not owned by the caller.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: Rate limit or daily quota reached. `code` says which.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    AiUnavailable:
+      description: Both AI providers are capped or down; try later.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    # ------------------------------------------------------------ Primitives
+    Uuid:
+      type: string
+      format: uuid
+    Cents:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Integer USD cents.
+    CentsRange:
+      type: object
+      additionalProperties: false
+      required: [minCents, maxCents]
+      properties:
+        minCents: { $ref: "#/components/schemas/Cents" }
+        maxCents: { $ref: "#/components/schemas/Cents" }
+    AccountId:
+      type: string
+      pattern: "^\\d{12}$"
+    Region:
+      type: string
+      pattern: "^[a-z]{2}(-[a-z]+)+-\\d$"
+      examples: [us-east-1, ap-south-1]
+    Timestamp:
+      type: string
+      format: date-time
+    Date:
+      type: string
+      format: date
+    Currency:
+      type: string
+      enum: [USD, INR]
+    Severity:
+      type: string
+      enum: [critical, high, medium, low]
+    FindingStatus:
+      type: string
+      enum: [open, snoozed, fixed]
+    FindingCategory:
+      type: string
+      enum: [security, billing, burner, anomaly]
+    UntrustedText:
+      type: string
+      maxLength: 256
+      description: Text from the scanned AWS account. Render as text only.
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri-reference, default: about:blank }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        code:
+          type: string
+          description: Stable machine code, e.g. `validation_failed`, `rate_limited`, `ai_daily_limit`, `link_limit`, `verify_failed`, `preview_unparseable`.
+        resetsAt:
+          $ref: "#/components/schemas/Timestamp"
+          description: For quota errors, when the quota resets.
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    PageInfo:
+      type: object
+      additionalProperties: false
+      required: [nextCursor]
+      properties:
+        nextCursor:
+          type: [string, "null"]
+          description: Null on the last page.
+
+    # --------------------------------------------------------------- Session
+    Me:
+      type: object
+      additionalProperties: false
+      required: [uid, email, displayName, isAdmin, createdAt, links, activeLinkId]
+      properties:
+        uid: { type: string, maxLength: 128 }
+        email: { type: string, format: email }
+        displayName: { type: [string, "null"], maxLength: 128 }
+        photoUrl: { type: [string, "null"], format: uri }
+        isAdmin:
+          type: boolean
+          description: From the Firebase admin claim. UI hint only; the server enforces it.
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        links:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/LinkSummary" }
+        activeLinkId: { type: [string, "null"], format: uuid }
+    DeviceRegistration:
+      type: object
+      additionalProperties: false
+      required: [token, platform]
+      properties:
+        token: { type: string, minLength: 1, maxLength: 4096 }
+        platform: { type: string, enum: [web, android] }
+
+    # ----------------------------------------------------------------- Links
+    LinkStatus:
+      type: string
+      enum: [pending, connected, access_lost, disconnected]
+    LinkLabel:
+      type: string
+      enum: [personal, project, team]
+    LinkSummary:
+      type: object
+      additionalProperties: false
+      required: [id, label, accountId, accountAlias, status]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        label: { $ref: "#/components/schemas/LinkLabel" }
+        accountId:
+          oneOf:
+            - { $ref: "#/components/schemas/AccountId" }
+            - { type: "null" }
+        accountAlias: { type: [string, "null"], maxLength: 63 }
+        status: { $ref: "#/components/schemas/LinkStatus" }
+    Link:
+      allOf:
+        - $ref: "#/components/schemas/LinkSummary"
+        - type: object
+          required: [externalId, roleName, quickCreateUrl, templateSha256, createdAt, lastScanAt, consecutiveFailures]
+          properties:
+            externalId:
+              type: string
+              minLength: 32
+              maxLength: 128
+              description: Per-link ExternalId. Only ever returned to the link owner.
+            roleName:
+              type: string
+              pattern: "^BurnCheckReadOnly-[A-Za-z0-9-]+$"
+            quickCreateUrl:
+              type: string
+              format: uri
+              description: CloudFormation quick-create URL for this link.
+            templateSha256:
+              type: string
+              pattern: "^[a-f0-9]{64}$"
+            createdAt: { $ref: "#/components/schemas/Timestamp" }
+            lastScanAt:
+              oneOf:
+                - { $ref: "#/components/schemas/Timestamp" }
+                - { type: "null" }
+            consecutiveFailures: { type: integer, minimum: 0 }
+    CreateLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label: { $ref: "#/components/schemas/LinkLabel" }
+    VerifyLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [accountId]
+      properties:
+        accountId: { $ref: "#/components/schemas/AccountId" }
+    LinkCallback:
+      type: object
+      additionalProperties: false
+      required: [externalId, accountId, roleArn]
+      properties:
+        externalId: { type: string, minLength: 32, maxLength: 128 }
+        accountId: { $ref: "#/components/schemas/AccountId" }
+        roleArn:
+          type: string
+          pattern: "^arn:aws:iam::\\d{12}:role/BurnCheckReadOnly-[A-Za-z0-9-]+$"
+
+    # ----------------------------------------------------------------- Scans
+    ScanStatus:
+      type: string
+      enum: [queued, running, complete, partial, failed]
+    RegionProgress:
+      type: object
+      additionalProperties: false
+      required: [region, status, findingsCount]
+      properties:
+        region: { $ref: "#/components/schemas/Region" }
+        status: { type: string, enum: [pending, running, done, failed] }
+        findingsCount: { type: integer, minimum: 0 }
+    CoverageGap:
+      type: object
+      additionalProperties: false
+      required: [region, service, reason]
+      properties:
+        region:
+          oneOf:
+            - { $ref: "#/components/schemas/Region" }
+            - { type: "null" }
+        service: { type: string, maxLength: 32 }
+        reason: { type: string, enum: [access_denied, throttled, timeout, error] }
+    Scan:
+      type: object
+      additionalProperties: false
+      required: [id, linkId, status, trigger, queuedAt, startedAt, finishedAt, regions, reportId]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        status: { $ref: "#/components/schemas/ScanStatus" }
+        trigger: { type: string, enum: [manual, scheduled, first_run] }
+        queuedAt: { $ref: "#/components/schemas/Timestamp" }
+        startedAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        finishedAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        regions:
+          type: array
+          items: { $ref: "#/components/schemas/RegionProgress" }
+        reportId: { type: [string, "null"], format: uuid }
+    ScanPage:
+      allOf:
+        - $ref: "#/components/schemas/PageInfo"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Scan" }
+    TriggerScanRequest:
+      type: object
+      additionalProperties: false
+      required: [linkId]
+      properties:
+        linkId: { $ref: "#/components/schemas/Uuid" }
+    SeverityCounts:
+      type: object
+      additionalProperties: false
+      required: [critical, high, medium, low, fixed]
+      properties:
+        critical: { type: integer, minimum: 0 }
+        high: { type: integer, minimum: 0 }
+        medium: { type: integer, minimum: 0 }
+        low: { type: integer, minimum: 0 }
+        fixed: { type: integer, minimum: 0 }
+    Report:
+      type: object
+      additionalProperties: false
+      required:
+        [id, linkId, scanId, status, scannedAt, score, burnMonthlyCents, regionsScanned, findingsBySeverity, fixFirst, coverageGaps]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        scanId: { $ref: "#/components/schemas/Uuid" }
+        status: { type: string, enum: [complete, partial] }
+        scannedAt: { $ref: "#/components/schemas/Timestamp" }
+        score: { type: integer, minimum: 0, maximum: 100, description: Always out of 100. }
+        burnMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        burnMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
+        regionsScanned: { type: integer, minimum: 0 }
+        findingsBySeverity: { $ref: "#/components/schemas/SeverityCounts" }
+        fixFirst:
+          type: array
+          maxItems: 3
+          description: Top 3 open findings by monthly cost and severity.
+          items: { $ref: "#/components/schemas/FindingSummary" }
+        burnByService:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [service, monthlyCents]
+            properties:
+              service: { type: string, maxLength: 32 }
+              monthlyCents: { $ref: "#/components/schemas/Cents" }
+        coverageGaps:
+          type: array
+          items: { $ref: "#/components/schemas/CoverageGap" }
+
+    # -------------------------------------------------------------- Findings
+    ResourceRef:
+      type: object
+      additionalProperties: false
+      required: [resourceId, service, resourceType, awsResourceId, name, region]
+      properties:
+        resourceId:
+          type: [string, "null"]
+          format: uuid
+          description: Inventory resource id, when the finding is about one resource.
+        service: { type: string, maxLength: 32 }
+        resourceType: { type: string, maxLength: 64 }
+        awsResourceId: { type: string, maxLength: 256, description: "e.g. i-0abc..., nat-0abc..." }
+        name:
+          oneOf:
+            - { $ref: "#/components/schemas/UntrustedText" }
+            - { type: "null" }
+        region:
+          oneOf:
+            - { $ref: "#/components/schemas/Region" }
+            - { type: "null" }
+          description: Null for global resources (IAM, S3 account settings).
+    FindingSummary:
+      type: object
+      additionalProperties: false
+      required: [id, linkId, checkId, title, category, severity, status, region, resource, estimatedMonthlyCents, firstSeenAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        checkId: { type: string, pattern: "^[a-z0-9_.]{1,64}$" }
+        title: { type: string, maxLength: 120 }
+        category: { $ref: "#/components/schemas/FindingCategory" }
+        severity: { $ref: "#/components/schemas/Severity" }
+        status: { $ref: "#/components/schemas/FindingStatus" }
+        region:
+          oneOf:
+            - { $ref: "#/components/schemas/Region" }
+            - { type: "null" }
+        resource:
+          oneOf:
+            - { $ref: "#/components/schemas/ResourceRef" }
+            - { type: "null" }
+        estimatedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        estimatedMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
+        firstSeenAt: { $ref: "#/components/schemas/Timestamp" }
+    FixStep:
+      type: object
+      additionalProperties: false
+      description: From curated per-check templates only, never AI-written.
+      required: [order, kind, title, body]
+      properties:
+        order: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [console, cli] }
+        title: { type: string, maxLength: 160 }
+        body: { type: string, maxLength: 2000 }
+        consolePath:
+          type: string
+          maxLength: 200
+          description: e.g. "VPC › NAT gateways › Actions › Delete".
+        command:
+          type: string
+          maxLength: 2000
+          description: CLI command. Clients label it "review before running".
+    Snooze:
+      type: object
+      additionalProperties: false
+      required: [reason, createdAt]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 200 }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+    Finding:
+      allOf:
+        - $ref: "#/components/schemas/FindingSummary"
+        - type: object
+          required: [scanId, whatItIs, whyItCosts, evidence, fixSteps, consoleUrl, docUrl, lastSeenAt, fixedAt, snooze]
+          properties:
+            scanId: { $ref: "#/components/schemas/Uuid" }
+            whatItIs: { type: string, maxLength: 1000 }
+            whyItCosts: { type: string, maxLength: 1000 }
+            evidence:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [label, value]
+                properties:
+                  label: { type: string, maxLength: 64 }
+                  value: { $ref: "#/components/schemas/UntrustedText" }
+            fixSteps:
+              type: array
+              items: { $ref: "#/components/schemas/FixStep" }
+            consoleUrl:
+              type: [string, "null"]
+              format: uri
+              description: Deep link to this resource in the right region.
+            docUrl: { type: [string, "null"], format: uri }
+            lastSeenAt: { $ref: "#/components/schemas/Timestamp" }
+            fixedAt:
+              oneOf:
+                - { $ref: "#/components/schemas/Timestamp" }
+                - { type: "null" }
+            snooze:
+              oneOf:
+                - { $ref: "#/components/schemas/Snooze" }
+                - { type: "null" }
+    FindingPage:
+      allOf:
+        - $ref: "#/components/schemas/PageInfo"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/FindingSummary" }
+    RecheckResult:
+      type: object
+      additionalProperties: false
+      required: [outcome, finding, savedMonthlyCents]
+      properties:
+        outcome:
+          type: string
+          enum: [fixed, still_present, check_failed]
+        finding: { $ref: "#/components/schemas/Finding" }
+        savedMonthlyCents:
+          $ref: "#/components/schemas/Cents"
+          description: Added to "$ saved" when outcome is fixed, otherwise 0.
+    SnoozeRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 200 }
+    WrongReportStatus:
+      type: string
+      enum: [open, accepted, rejected]
+    WrongFindingReportRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: string, maxLength: 1000 }
+        includeResourceName: { type: boolean, default: false }
+    WrongFindingReport:
+      type: object
+      additionalProperties: false
+      required: [id, checkId, region, note, resourceName, status, createdAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        checkId: { type: string, maxLength: 64 }
+        region:
+          oneOf:
+            - { $ref: "#/components/schemas/Region" }
+            - { type: "null" }
+        note: { type: [string, "null"], maxLength: 1000 }
+        resourceName:
+          oneOf:
+            - { $ref: "#/components/schemas/UntrustedText" }
+            - { type: "null" }
+        status: { $ref: "#/components/schemas/WrongReportStatus" }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+    WrongFindingReportPage:
+      allOf:
+        - $ref: "#/components/schemas/PageInfo"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/WrongFindingReport" }
+
+    # ------------------------------------------------------------- Inventory
+    Resource:
+      type: object
+      additionalProperties: false
+      required:
+        [id, linkId, service, resourceType, awsResourceId, name, region, state, estimatedMonthlyCents, projectId, createdAt, openFindingIds]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        service: { type: string, maxLength: 32 }
+        resourceType: { type: string, maxLength: 64, description: "e.g. t3.micro, gp3 volume" }
+        awsResourceId: { type: string, maxLength: 256 }
+        name:
+          oneOf:
+            - { $ref: "#/components/schemas/UntrustedText" }
+            - { type: "null" }
+        region:
+          oneOf:
+            - { $ref: "#/components/schemas/Region" }
+            - { type: "null" }
+        state: { type: string, maxLength: 32, description: "e.g. running, stopped, available" }
+        estimatedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        estimatedMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
+        projectId: { type: [string, "null"], format: uuid }
+        createdAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        openFindingIds:
+          type: array
+          items: { $ref: "#/components/schemas/Uuid" }
+    ResourcePage:
+      allOf:
+        - $ref: "#/components/schemas/PageInfo"
+        - type: object
+          required: [items, totalCount, totalMonthlyCents]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Resource" }
+            totalCount: { type: integer, minimum: 0, description: Matching resources across all pages. }
+            totalMonthlyCents: { $ref: "#/components/schemas/Cents" }
+    Project:
+      type: object
+      additionalProperties: false
+      required: [id, linkId, name, explanation, basis, createdAt, resourceCount, estimatedMonthlyCents, resourceIds]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string, maxLength: 80, description: AI-written label. }
+        explanation: { type: string, maxLength: 400, description: AI-written one-liner. }
+        basis:
+          type: string
+          enum: [cloudformation_stack, tags, vpc, creation_time]
+          description: The rule that formed the group (the AI only names it).
+        createdAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        resourceCount: { type: integer, minimum: 0 }
+        estimatedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        resourceIds:
+          type: array
+          items: { $ref: "#/components/schemas/Uuid" }
+
+    # --------------------------------------------------------------- Credits
+    Runway:
+      type: object
+      additionalProperties: false
+      required:
+        [linkId, asOf, accountPlan, creditsRemainingCents, creditsTotalCents, dailyBurnCents, planExpiresOn, projectedRunOutOn, daysLeft, status]
+      properties:
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        asOf: { $ref: "#/components/schemas/Timestamp" }
+        accountPlan: { type: string, enum: [free, paid, unknown] }
+        creditsRemainingCents: { $ref: "#/components/schemas/Cents" }
+        creditsTotalCents: { $ref: "#/components/schemas/Cents" }
+        dailyBurnCents: { $ref: "#/components/schemas/Cents" }
+        planExpiresOn:
+          oneOf:
+            - { $ref: "#/components/schemas/Date" }
+            - { type: "null" }
+        projectedRunOutOn:
+          oneOf:
+            - { $ref: "#/components/schemas/Date" }
+            - { type: "null" }
+          description: Earlier of credit exhaustion and plan expiry; null if burn is zero and no expiry.
+        daysLeft: { type: [integer, "null"], minimum: 0 }
+        status:
+          type: string
+          enum: [ok, warning, critical]
+          description: warning under 14 days, critical under 7.
+
+    # -------------------------------------------------------------- Teardown
+    StartTeardownRequest:
+      type: object
+      additionalProperties: false
+      required: [linkId]
+      properties:
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        planId:
+          $ref: "#/components/schemas/Uuid"
+          description: '"Check my cleanup" against a saved plan.'
+    TeardownItem:
+      type: object
+      additionalProperties: false
+      required: [id, label, service, region, resourceId, findingId, estimatedMonthlyCents, state]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        label: { type: string, maxLength: 160 }
+        service: { type: string, maxLength: 32 }
+        region:
+          oneOf:
+            - { $ref: "#/components/schemas/Region" }
+            - { type: "null" }
+        resourceId: { type: [string, "null"], format: uuid }
+        findingId:
+          type: [string, "null"]
+          format: uuid
+          description: Opens the finding detail (single fix path).
+        estimatedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        state: { type: string, enum: [checking, still_running, gone] }
+    Teardown:
+      type: object
+      additionalProperties: false
+      required: [id, linkId, planId, status, createdAt, items, allClean]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        planId: { type: [string, "null"], format: uuid }
+        status: { type: string, enum: [running, complete] }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TeardownItem" }
+        allClean: { type: boolean }
+
+    # --------------------------------------------------------------- Act now
+    IncidentStep:
+      type: object
+      additionalProperties: false
+      required: [id, order, title, body, done]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        order: { type: integer, minimum: 1 }
+        title: { type: string, maxLength: 160 }
+        body: { type: string, maxLength: 2000 }
+        consolePath: { type: string, maxLength: 200 }
+        command: { type: string, maxLength: 2000 }
+        done: { type: boolean }
+    Incident:
+      type: object
+      additionalProperties: false
+      required: [id, linkId, kind, findingId, title, createdAt, status, steps]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        kind: { type: string, enum: [leaked_key, strange_region] }
+        findingId: { $ref: "#/components/schemas/Uuid" }
+        title: { type: string, maxLength: 160 }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        status: { type: string, enum: [open, resolved] }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/IncidentStep" }
+
+    # --------------------------------------------------------------- History
+    HistoryPoint:
+      type: object
+      additionalProperties: false
+      required: [date, score, burnMonthlyCents, creditsRemainingCents, projected]
+      properties:
+        date: { $ref: "#/components/schemas/Date" }
+        score: { type: [integer, "null"], minimum: 0, maximum: 100 }
+        burnMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        creditsRemainingCents: { $ref: "#/components/schemas/Cents" }
+        projected:
+          type: boolean
+          description: True for future points on the runway projection.
+    FixedEvent:
+      type: object
+      additionalProperties: false
+      required: [findingId, title, severity, fixedAt, savedMonthlyCents]
+      properties:
+        findingId: { $ref: "#/components/schemas/Uuid" }
+        title: { type: string, maxLength: 120 }
+        severity: { $ref: "#/components/schemas/Severity" }
+        fixedAt: { $ref: "#/components/schemas/Timestamp" }
+        savedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+    History:
+      type: object
+      additionalProperties: false
+      required: [linkId, range, points, fixed, savedTotalCents]
+      properties:
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        range: { type: string, enum: [30d, 90d, 12m] }
+        points:
+          type: array
+          items: { $ref: "#/components/schemas/HistoryPoint" }
+        fixed:
+          type: array
+          items: { $ref: "#/components/schemas/FixedEvent" }
+        savedTotalCents:
+          $ref: "#/components/schemas/Cents"
+          description: Running "$ saved" counter (sum of monthly savings of verified fixes).
+
+    # -------------------------------------------------------------- Settings
+    Theme:
+      type: string
+      enum: [dark, light, system]
+    LocalTime:
+      type: string
+      pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+    Settings:
+      type: object
+      additionalProperties: false
+      required: [scanTime, timezone, quietHours, alerts, emailDigest, displayCurrency, theme]
+      properties:
+        scanTime: { $ref: "#/components/schemas/LocalTime" }
+        timezone: { type: string, maxLength: 64, examples: [Asia/Kolkata] }
+        quietHours:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [start, end]
+              properties:
+                start: { $ref: "#/components/schemas/LocalTime" }
+                end: { $ref: "#/components/schemas/LocalTime" }
+            - { type: "null" }
+        alerts:
+          type: object
+          additionalProperties: false
+          required: [push, email, minMonthlyCents, runwayDays]
+          properties:
+            push: { type: boolean }
+            email: { type: boolean }
+            minMonthlyCents:
+              $ref: "#/components/schemas/Cents"
+              description: Only notify for new cost findings at or above this amount.
+            runwayDays:
+              type: array
+              items: { type: integer, minimum: 1, maximum: 90 }
+              maxItems: 4
+              examples: [[14, 7]]
+        emailDigest: { type: string, enum: [weekly, off] }
+        displayCurrency: { $ref: "#/components/schemas/Currency" }
+        theme: { $ref: "#/components/schemas/Theme" }
+    SettingsPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        scanTime: { $ref: "#/components/schemas/LocalTime" }
+        timezone: { type: string, maxLength: 64 }
+        quietHours:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [start, end]
+              properties:
+                start: { $ref: "#/components/schemas/LocalTime" }
+                end: { $ref: "#/components/schemas/LocalTime" }
+            - { type: "null" }
+        alerts:
+          type: object
+          additionalProperties: false
+          properties:
+            push: { type: boolean }
+            email: { type: boolean }
+            minMonthlyCents: { $ref: "#/components/schemas/Cents" }
+            runwayDays:
+              type: array
+              items: { type: integer, minimum: 1, maximum: 90 }
+              maxItems: 4
+        emailDigest: { type: string, enum: [weekly, off] }
+        displayCurrency: { $ref: "#/components/schemas/Currency" }
+        theme: { $ref: "#/components/schemas/Theme" }
+
+    FxRate:
+      type: object
+      additionalProperties: false
+      required: [base, quote, rate, date, stale]
+      properties:
+        base: { type: string, const: USD }
+        quote: { type: string, const: INR }
+        rate:
+          type: number
+          exclusiveMinimum: 0
+          description: INR per USD. Display only; never used to store money.
+        date: { $ref: "#/components/schemas/Date" }
+        stale:
+          type: boolean
+          description: True when the last fetch failed and this is the last good rate.
+
+    # -------------------------------------------------------------------- AI
+    TutorialPreviewRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [url]
+          properties:
+            url:
+              type: string
+              format: uri
+              pattern: "^https://"
+              maxLength: 2048
+        - type: object
+          additionalProperties: false
+          required: [text]
+          properties:
+            text: { type: string, minLength: 20, maxLength: 20000 }
+    PreviewResource:
+      type: object
+      additionalProperties: false
+      required: [service, resourceType, region, count, estimatedMonthlyCents]
+      properties:
+        service: { type: string, maxLength: 32 }
+        resourceType: { type: string, maxLength: 64 }
+        size: { type: string, maxLength: 64 }
+        region:
+          oneOf:
+            - { $ref: "#/components/schemas/Region" }
+            - { type: "null" }
+        count: { type: integer, minimum: 1 }
+        estimatedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        estimatedMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
+        cheaperOption:
+          type: object
+          additionalProperties: false
+          required: [label, estimatedMonthlyCents]
+          properties:
+            label: { type: string, maxLength: 160 }
+            estimatedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+    TutorialPreview:
+      type: object
+      additionalProperties: false
+      required: [id, sourceUrl, title, resources, totalMonthlyCents, confidence, assumptions, cleanupChecklist, createdAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        sourceUrl: { type: [string, "null"], format: uri }
+        title: { type: string, maxLength: 160 }
+        resources:
+          type: array
+          items: { $ref: "#/components/schemas/PreviewResource" }
+        totalMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        totalMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
+        confidence: { type: string, enum: [high, medium, low] }
+        assumptions:
+          type: array
+          items: { type: string, maxLength: 300 }
+        cleanupChecklist:
+          type: array
+          items: { type: string, maxLength: 200 }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+    Explanation:
+      type: object
+      additionalProperties: false
+      required: [findingId, text]
+      properties:
+        findingId: { $ref: "#/components/schemas/Uuid" }
+        text: { type: string, maxLength: 2000, description: Plain text; may not contain commands. }
+    ChatPage:
+      type: string
+      enum: [home, finding, inventory, plan, teardown, act_now, history, settings, ask, admin]
+    ChatContext:
+      type: object
+      additionalProperties: false
+      required: [page]
+      description: What Quick Ask can see. Every id is ownership-checked server-side.
+      properties:
+        page: { $ref: "#/components/schemas/ChatPage" }
+        findingId: { $ref: "#/components/schemas/Uuid" }
+        resourceId: { $ref: "#/components/schemas/Uuid" }
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [linkId, message, context]
+      properties:
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        conversationId:
+          $ref: "#/components/schemas/Uuid"
+          description: Omit to start a new conversation.
+        message: { type: string, minLength: 1, maxLength: 2000 }
+        context:
+          oneOf:
+            - { $ref: "#/components/schemas/ChatContext" }
+            - { type: "null" }
+          description: Null when the user removed the context chip.
+        currency: { $ref: "#/components/schemas/Currency" }
+    ChatCitation:
+      type: object
+      additionalProperties: false
+      required: [kind, id, label]
+      properties:
+        kind: { type: string, enum: [finding, resource, project, preview] }
+        id: { $ref: "#/components/schemas/Uuid" }
+        label: { type: string, maxLength: 120 }
+    ChatAction:
+      type: object
+      additionalProperties: false
+      description: In-app action suggested by the AI. Always needs a confirm tap.
+      required: [kind, label]
+      properties:
+        kind: { type: string, enum: [snooze_finding, start_teardown, set_runway_alert] }
+        label: { type: string, maxLength: 120 }
+        findingId: { $ref: "#/components/schemas/Uuid" }
+        runwayDays: { type: integer, minimum: 1, maximum: 90 }
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required: [id, role, content, createdAt, citations, actions, generalKnowledge]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        role: { type: string, enum: [user, assistant] }
+        content:
+          type: string
+          maxLength: 8000
+          description: Limited markdown. Clients sanitise and never render raw HTML.
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        citations:
+          type: array
+          items: { $ref: "#/components/schemas/ChatCitation" }
+        actions:
+          type: array
+          items: { $ref: "#/components/schemas/ChatAction" }
+        generalKnowledge:
+          type: boolean
+          description: True when the answer is general AWS knowledge, not from the user's scan.
+    ChatResponse:
+      type: object
+      additionalProperties: false
+      required: [conversationId, userMessage, reply]
+      properties:
+        conversationId: { $ref: "#/components/schemas/Uuid" }
+        userMessage: { $ref: "#/components/schemas/ChatMessage" }
+        reply: { $ref: "#/components/schemas/ChatMessage" }
+    Conversation:
+      type: object
+      additionalProperties: false
+      required: [id, linkId, messages, expiresAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        linkId: { $ref: "#/components/schemas/Uuid" }
+        messages:
+          type: array
+          items: { $ref: "#/components/schemas/ChatMessage" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+
+    # ----------------------------------------------------------------- Plans
+    SavePlanRequest:
+      type: object
+      additionalProperties: false
+      required: [previewId]
+      properties:
+        previewId: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string, minLength: 1, maxLength: 80 }
+    Plan:
+      type: object
+      additionalProperties: false
+      required: [id, name, preview, createdAt, lastTeardownId]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        name: { type: string, maxLength: 80 }
+        preview: { $ref: "#/components/schemas/TutorialPreview" }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        lastTeardownId: { type: [string, "null"], format: uuid }
+    PlanPage:
+      allOf:
+        - $ref: "#/components/schemas/PageInfo"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Plan" }
+
+    # ----------------------------------------------------------------- Admin
+    AdminUser:
+      type: object
+      additionalProperties: false
+      required: [uid, email, createdAt, lastActiveAt, links]
+      properties:
+        uid: { type: string, maxLength: 128 }
+        email: { type: string, format: email }
+        createdAt: { $ref: "#/components/schemas/Timestamp" }
+        lastActiveAt:
+          oneOf:
+            - { $ref: "#/components/schemas/Timestamp" }
+            - { type: "null" }
+        links:
+          type: array
+          items: { $ref: "#/components/schemas/LinkSummary" }
+    AdminUserPage:
+      allOf:
+        - $ref: "#/components/schemas/PageInfo"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/AdminUser" }
+    AdminOverview:
+      type: object
+      additionalProperties: false
+      required: [userCount, linkCount, scanFailures, aiSpend, killSwitch]
+      properties:
+        userCount: { type: integer, minimum: 0 }
+        linkCount: { type: integer, minimum: 0 }
+        scanFailures:
+          type: array
+          description: Last 7 days, grouped by check and region.
+          items:
+            type: object
+            additionalProperties: false
+            required: [checkId, region, count, lastAt]
+            properties:
+              checkId: { type: string, maxLength: 64 }
+              region:
+                oneOf:
+                  - { $ref: "#/components/schemas/Region" }
+                  - { type: "null" }
+              count: { type: integer, minimum: 0 }
+              lastAt: { $ref: "#/components/schemas/Timestamp" }
+        aiSpend:
+          type: array
+          description: Per day, last 14 days.
+          items:
+            type: object
+            additionalProperties: false
+            required: [date, spendCents, capCents, fallbackRate]
+            properties:
+              date: { $ref: "#/components/schemas/Date" }
+              spendCents: { $ref: "#/components/schemas/Cents" }
+              capCents: { $ref: "#/components/schemas/Cents" }
+              fallbackRate:
+                type: number
+                minimum: 0
+                maximum: 1
+                description: Share of AI calls served by the fallback provider.
+        killSwitch:
+          type: object
+          additionalProperties: false
+          required: [softEnabled, hardAttached, updatedAt]
+          properties:
+            softEnabled: { type: boolean, description: SSM parameter; true blocks every AssumeRole. }
+            hardAttached: { type: boolean, description: Deny-all policy attached to the scanner role. }
+            updatedAt: { $ref: "#/components/schemas/Timestamp" }

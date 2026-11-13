@@ -28,6 +28,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Lint OpenAPI contract
+        run: pnpm --dir apps/web lint:api
+      - name: Generated API types are up to date
+        run: pnpm --dir apps/web gen:api && git diff --exit-code -- apps/web/lib/api/schema.d.ts
       - run: pnpm typecheck
       - run: pnpm test
 
