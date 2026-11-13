@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/shell/page-placeholder";
+import { AdminScreen } from "@/components/admin/admin-screen";
 
-export const metadata: Metadata = { title: "Admin" };
+export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
 
-export default function Page() {
-  return <PagePlaceholder title="Admin" prompt={5} />;
+export default function AdminPage() {
+  return <AdminScreen />;
 }
