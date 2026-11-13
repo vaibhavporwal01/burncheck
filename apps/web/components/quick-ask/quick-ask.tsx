@@ -199,6 +199,12 @@ export function QuickAsk() {
   const pathname = usePathname();
   const onAskPage = pathname === ASK_PAGE || pathname.startsWith(`${ASK_PAGE}/`);
   const shortcut = useShortcutLabel();
+  // True after hydration, when the shortcut listener is attached (used by e2e tests).
+  const ready = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
 
   const {
     open,
@@ -245,6 +251,7 @@ export function QuickAsk() {
           ref={launcherRef}
           type="button"
           aria-keyshortcuts="Control+J Meta+J"
+          data-ready={ready ? "true" : undefined}
           className="fixed right-6 bottom-6 z-40 flex cursor-pointer items-center gap-2.5 rounded-pill border border-strong bg-raised py-2.5 pr-2.5 pl-3 text-label-m text-primary shadow-float hover:bg-inset"
         >
           <Sparkles aria-hidden size={16} strokeWidth={1.75} className="text-ember" />

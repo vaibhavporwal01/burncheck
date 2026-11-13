@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { gotoApp } from "./helpers";
 
 test.describe("Theme toggle", () => {
   test("defaults to dark, switches to light from the account menu, and persists", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "light" });
-    await page.goto("/app");
+    await gotoApp(page, "/app");
     const html = page.locator("html");
     await expect(html).toHaveClass(/\bdark\b/);
 
@@ -32,7 +33,7 @@ test.describe("Theme toggle", () => {
 
   test("System follows the OS preference", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
-    await page.goto("/app");
+    await gotoApp(page, "/app");
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitemradio", { name: "System" }).click();
     await expect(page.locator("html")).toHaveClass(/\blight\b/);

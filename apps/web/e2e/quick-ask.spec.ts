@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { gotoApp } from "./helpers";
 
 test.describe("Quick Ask shortcut", () => {
   test("Ctrl+J opens the panel from anywhere, Esc closes it and focus returns", async ({
     page,
   }) => {
-    await page.goto("/app/inventory");
+    await gotoApp(page, "/app/inventory");
     const launcher = page.getByRole("button", { name: /Ask BurnCheck/ });
     await expect(launcher).toBeVisible();
 
@@ -24,7 +25,7 @@ test.describe("Quick Ask shortcut", () => {
   test("Meta+J toggles the panel, and a question gets a full answer after thinking", async ({
     page,
   }) => {
-    await page.goto("/app");
+    await gotoApp(page, "/app");
     await page.keyboard.press("Meta+j");
     const panel = page.getByRole("dialog", { name: "Ask BurnCheck" });
     await expect(panel).toBeVisible();
@@ -40,7 +41,7 @@ test.describe("Quick Ask shortcut", () => {
   });
 
   test("focus stays trapped inside the open panel", async ({ page }) => {
-    await page.goto("/app");
+    await gotoApp(page, "/app");
     await page.keyboard.press("Control+j");
     const panel = page.getByRole("dialog", { name: "Ask BurnCheck" });
     await expect(panel).toBeVisible();
@@ -54,7 +55,7 @@ test.describe("Quick Ask shortcut", () => {
   test("no launcher on the full Ask page; Open full chat keeps the conversation route", async ({
     page,
   }) => {
-    await page.goto("/app");
+    await gotoApp(page, "/app");
     await page.keyboard.press("Control+j");
     await page.getByRole("link", { name: "Open full chat" }).click();
     await expect(page).toHaveURL(/\/app\/ask$/);
