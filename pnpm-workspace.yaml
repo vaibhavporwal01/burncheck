@@ -6,3 +6,6 @@ allowBuilds:
   unrs-resolver: false
   core-js: false
   protobufjs: false
+  # Firebase App Hosting auto-config (reads FIREBASE_WEBAPP_CONFIG, may fetch and rewrite
+  # the package). We configure Firebase via NEXT_PUBLIC_* env vars instead.
+  "@firebase/util": false
