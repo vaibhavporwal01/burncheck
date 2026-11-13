@@ -7,6 +7,22 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   prettier,
+  {
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "zod",
+              message: 'Import { z } from "@/lib/zod" so jitless mode is on (CSP, ADR 0002).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  { files: ["lib/zod.ts"], rules: { "no-restricted-imports": "off" } },
   globalIgnores([
     ".next/**",
     "out/**",

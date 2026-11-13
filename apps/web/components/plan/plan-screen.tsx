@@ -3,7 +3,7 @@
 import { Check, FileText, Link2, ListChecks, Plus, Sparkles, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { EmptyState } from "@/components/bc/empty-state";
 import { Money } from "@/components/bc/money";
 import { PageHeader } from "@/components/bc/page-header";

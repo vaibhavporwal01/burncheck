@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /**
  * Firebase web config. Every value is public by design (it ships in the browser bundle);

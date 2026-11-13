@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /** "Mark as expected" (snooze) form. Mirrors SnoozeRequest in api/openapi.yaml. */
 export const snoozeSchema = z
