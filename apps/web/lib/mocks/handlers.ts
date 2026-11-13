@@ -23,6 +23,8 @@ import { extraHandlers } from "./handlers-extra";
  * `http://localhost:3000/v1/...` resolve.
  */
 const API = "*/v1";
+/** SPEC "Guardrails": 20 chat messages per user per day (the mock starts at 2 used). */
+const CHAT_LIMIT = 20;
 
 function problem(status: number, title: string, code?: string, detail?: string) {
   return HttpResponse.json(
@@ -317,15 +319,19 @@ export const handlers = [
       id: crypto.randomUUID(),
       role: "assistant",
       createdAt: now,
-      actions: [],
       ...answerFor(body),
     };
     const history = db.conversations.get(conversationId) ?? [];
     db.conversations.set(conversationId, [...history, userMessage, reply]);
+    db.chatCount += 1;
+    if (db.chatCount > CHAT_LIMIT) {
+      return problem(429, "Daily limit reached, resets at midnight", "ai_daily_limit");
+    }
     return HttpResponse.json({
       conversationId,
       userMessage,
       reply,
+      quota: { remaining: CHAT_LIMIT - db.chatCount, limit: CHAT_LIMIT },
     } satisfies Schemas["ChatResponse"]);
   }),
 

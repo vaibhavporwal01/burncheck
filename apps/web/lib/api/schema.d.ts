@@ -1239,11 +1239,34 @@ export interface components {
       actions: components["schemas"]["ChatAction"][];
       /** @description True when the answer is general AWS knowledge, not from the user's scan. */
       generalKnowledge: boolean;
+      trace?: components["schemas"]["ChatTrace"];
+    };
+    /**
+     * @description Transparency for an assistant answer: which read-only tools ran, which provider
+     *     answered, and whether every number in the text matched a tool result.
+     */
+    ChatTrace: {
+      /** @enum {string} */
+      provider: "groq" | "bedrock";
+      model: string;
+      fallbackUsed: boolean;
+      /** @enum {string} */
+      numberCheck: "passed" | "failed" | "skipped";
+      toolCalls: {
+        /** @example get_findings() */
+        name: string;
+        durationMs: number;
+      }[];
     };
     ChatResponse: {
       conversationId: components["schemas"]["Uuid"];
       userMessage: components["schemas"]["ChatMessage"];
       reply: components["schemas"]["ChatMessage"];
+      /** @description Chat messages left today for this user (SPEC quota of 20 per day). */
+      quota?: {
+        remaining: number;
+        limit: number;
+      };
     };
     Conversation: {
       id: components["schemas"]["Uuid"];

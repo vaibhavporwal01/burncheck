@@ -1,18 +1,12 @@
 "use client";
 
-import { ArrowUpRight, Eye, Flame, RotateCcw, Send, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, Eye, Flame, RotateCcw, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dialog as D, Tooltip } from "radix-ui";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from "react";
-import type { Schemas } from "@/lib/api/client";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { ChatMessageView, Thinking } from "@/components/chat/chat-message";
+import { Composer } from "@/components/chat/composer";
 import { contextFromPath, PAGE_LABEL, SUGGESTIONS } from "@/lib/chat/context";
 import { useActiveLink, useReport } from "@/lib/api/hooks";
 import { timeAgo } from "@/lib/format";
@@ -62,131 +56,6 @@ export function useQuickAskShortcut(enabled: boolean) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [enabled, toggle]);
-}
-
-// ---------------------------------------------------------------- messages
-
-type ChatMessage = Schemas["ChatMessage"];
-
-function Message({ m, onNavigate }: { m: ChatMessage; onNavigate: () => void }) {
-  if (m.role === "user") {
-    return (
-      <div className="flex justify-end">
-        <p className="max-w-[85%] rounded-card border border-subtle bg-inset px-[13px] py-[9px] text-body-m whitespace-pre-wrap text-primary">
-          {m.content}
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-2.5">
-      {/* Rendered as plain text, never HTML (SPEC loophole 7). */}
-      <p className="text-body-m whitespace-pre-wrap text-primary">{m.content}</p>
-      {m.generalKnowledge ? (
-        <p className="text-label-s text-tertiary">General AWS knowledge, not from your scan.</p>
-      ) : null}
-      {m.citations.length > 0 ? (
-        <ul className="flex flex-col overflow-hidden rounded-button-l border border-subtle bg-surface">
-          {m.citations.map((c) => (
-            <li key={`${c.kind}-${c.id}`} className="border-b border-subtle last:border-b-0">
-              <Link
-                href={c.kind === "finding" ? `/app/findings/${c.id}` : "/app/inventory"}
-                onClick={onNavigate}
-                className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-inset"
-              >
-                <span className="flex-1 text-label-m text-primary">{c.label}</span>
-                <span className="text-mono-s text-blue-text capitalize">{c.kind}</span>
-                <ArrowUpRight aria-hidden size={14} strokeWidth={1.75} className="text-tertiary" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function Thinking() {
-  return (
-    <div role="status" className="flex items-center gap-2 text-body-s text-tertiary">
-      <Sparkles aria-hidden size={14} strokeWidth={1.75} className="text-ember" />
-      Thinking
-      <span aria-hidden className="flex gap-0.5">
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            className="size-1 rounded-full bg-tertiary"
-            style={{ animation: `bc-blink 1.2s ${i * 0.2}s infinite` }}
-          />
-        ))}
-      </span>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- composer
-
-function Composer({
-  onSend,
-  disabled,
-  autoFocusRef,
-}: {
-  onSend: (text: string) => void;
-  disabled: boolean;
-  autoFocusRef: React.RefObject<HTMLTextAreaElement | null>;
-}) {
-  const [text, setText] = useState("");
-
-  // Grow with content, up to about 6 lines.
-  useLayoutEffect(() => {
-    const el = autoFocusRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
-  }, [text, autoFocusRef]);
-
-  function submit() {
-    if (disabled || !text.trim()) return;
-    onSend(text);
-    setText("");
-  }
-
-  function onKeyDown(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      submit();
-    }
-  }
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-      className="flex items-end gap-2.5 rounded-card border border-strong bg-inset py-2 pr-2 pl-3.5 focus-within:border-blue"
-    >
-      <textarea
-        ref={autoFocusRef}
-        rows={1}
-        value={text}
-        maxLength={2000}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={onKeyDown}
-        placeholder="Ask about this page"
-        aria-label="Message"
-        className="min-h-8 flex-1 resize-none bg-transparent py-[5px] text-body-m text-primary outline-none placeholder:text-tertiary"
-      />
-      <button
-        type="submit"
-        aria-label="Send"
-        disabled={disabled || !text.trim()}
-        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-button bg-ember text-on-brand hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <Send aria-hidden size={15} strokeWidth={1.75} />
-      </button>
-    </form>
-  );
 }
 
 // ---------------------------------------------------------------- panel
@@ -373,7 +242,7 @@ export function QuickAsk() {
               </div>
             ) : null}
             {messages.map((m) => (
-              <Message key={m.id} m={m} onNavigate={() => setOpen(false)} />
+              <ChatMessageView key={m.id} m={m} compact onNavigate={() => setOpen(false)} />
             ))}
             {pending ? <Thinking /> : null}
             {error ? (

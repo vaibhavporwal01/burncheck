@@ -33,6 +33,7 @@ interface Db {
   teardowns: Map<string, Schemas["Teardown"]>;
   incidents: Schemas["Incident"][];
   settings: Schemas["Settings"];
+  chatCount: number;
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -49,6 +50,7 @@ function fresh(): Db {
     teardowns: new Map(),
     incidents: clone(INCIDENTS),
     settings: clone(SETTINGS),
+    chatCount: 2,
   };
 }
 

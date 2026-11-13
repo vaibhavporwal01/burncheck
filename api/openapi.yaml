@@ -1959,6 +1959,29 @@ components:
         generalKnowledge:
           type: boolean
           description: True when the answer is general AWS knowledge, not from the user's scan.
+        trace: { $ref: "#/components/schemas/ChatTrace" }
+    ChatTrace:
+      type: object
+      additionalProperties: false
+      description: |
+        Transparency for an assistant answer: which read-only tools ran, which provider
+        answered, and whether every number in the text matched a tool result.
+      required: [provider, model, fallbackUsed, numberCheck, toolCalls]
+      properties:
+        provider: { type: string, enum: [groq, bedrock] }
+        model: { type: string, maxLength: 64 }
+        fallbackUsed: { type: boolean }
+        numberCheck: { type: string, enum: [passed, failed, skipped] }
+        toolCalls:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, durationMs]
+            properties:
+              name: { type: string, maxLength: 64, examples: ["get_findings()"] }
+              durationMs: { type: integer, minimum: 0 }
     ChatResponse:
       type: object
       additionalProperties: false
@@ -1967,6 +1990,14 @@ components:
         conversationId: { $ref: "#/components/schemas/Uuid" }
         userMessage: { $ref: "#/components/schemas/ChatMessage" }
         reply: { $ref: "#/components/schemas/ChatMessage" }
+        quota:
+          type: object
+          additionalProperties: false
+          required: [remaining, limit]
+          description: Chat messages left today for this user (SPEC quota of 20 per day).
+          properties:
+            remaining: { type: integer, minimum: 0 }
+            limit: { type: integer, minimum: 1 }
     Conversation:
       type: object
       additionalProperties: false

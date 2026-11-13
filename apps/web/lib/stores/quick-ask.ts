@@ -25,6 +25,8 @@ interface QuickAskState {
   /** A message is in flight: show the "thinking" state. */
   pending: boolean;
   error: string | null;
+  /** Chat messages left today, from the last response. */
+  quota: { remaining: number; limit: number } | null;
   send: (input: { linkId: string; message: string; context: ChatContext | null }) => Promise<void>;
   reset: () => void;
 }
@@ -44,6 +46,7 @@ export const useQuickAskStore = create<QuickAskState>()((set, get) => ({
   messages: [],
   pending: false,
   error: null,
+  quota: null,
 
   send: async ({ linkId, message, context }) => {
     const text = message.trim();
@@ -72,6 +75,7 @@ export const useQuickAskStore = create<QuickAskState>()((set, get) => ({
         conversationId: res.conversationId,
         messages: [...s.messages.filter((m) => m.id !== optimistic.id), res.userMessage, res.reply],
         pending: false,
+        quota: res.quota ?? s.quota,
       }));
     } catch (err) {
       const quota = err instanceof ApiError && err.status === 429;
