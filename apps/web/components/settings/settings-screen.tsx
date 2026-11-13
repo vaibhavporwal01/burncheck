@@ -129,13 +129,16 @@ function Accounts() {
           Couldn&apos;t load accounts.
         </p>
       ) : (
-        <table className="w-full text-body-s">
+        <table className="w-full text-body-s whitespace-nowrap">
           <thead className="bg-inset text-overline text-tertiary uppercase">
             <tr className="border-t border-subtle">
               <th scope="col" className="px-4 py-2 text-left font-medium">
                 Account
               </th>
-              <th scope="col" className="px-4 py-2 text-left font-medium">
+              <th
+                scope="col"
+                className="hidden px-4 py-2 text-left font-medium min-[1400px]:table-cell"
+              >
                 Role
               </th>
               <th scope="col" className="px-4 py-2 text-left font-medium">
@@ -158,7 +161,9 @@ function Accounts() {
                     </span>
                   </span>
                 </td>
-                <td className="px-4 num text-mono-s text-secondary">{l.roleName}</td>
+                <td className="hidden px-4 num text-mono-s text-secondary min-[1400px]:table-cell">
+                  {l.roleName}
+                </td>
                 <td className="px-4">
                   <span className="flex items-center gap-[7px] text-secondary">
                     <span

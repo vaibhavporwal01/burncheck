@@ -202,7 +202,9 @@ function Result({ preview }: { preview: Preview }) {
                     </span>
                   </td>
                   <td className="px-2 text-right num text-mono-m text-secondary">{r.count}</td>
-                  <td className="px-4 num text-mono-s text-secondary">{r.region ?? "—"}</td>
+                  <td className="px-4 num text-mono-s whitespace-nowrap text-secondary">
+                    {r.region ?? "—"}
+                  </td>
                   <td className="px-2 text-right num text-mono-m text-secondary">
                     {hourlyRate(r.estimatedMonthlyCents, r.count)}
                   </td>
