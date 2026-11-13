@@ -64,4 +64,6 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 - Contract changes: `Link.scannerRoleArn` (for the manual trust policy) and a mocked `GET /scans/{id}`.
 - Docs over Figma: the Manual IAM tab uses a custom trust policy and ends at the 12-digit account ID fallback (DECISIONS #29); Figma 29:2012 still shows "Another AWS account" and "paste the role ARN". The setup guide says "36 read-only actions" from the template, not Figma's "30". The CloudTrail hint says the session name starts with `burncheck-` instead of a made-up full name.
 - Fixed along the way: MSW's worker now starts once per page; a second `worker.start()` after client navigation from `/app` to `/connect` never resolved and left the page blank.
-- Open: please try real Google sign-in on localhost (`pnpm --dir apps/web dev`). Figma frames still to update by hand: 29:2012 / 29:2500 manual steps, plus the earlier runway and permission-count nodes.
+- Google sign-in on localhost verified end to end (2026-11-14): sign-in works, the App Check token is attached to the `accounts:lookup` request, and there are no CSP errors.
+- Brave shows "requestStorageAccess: Permission denied" from the reCAPTCHA iframe. It is harmless (Brave blocks third-party storage). Use Chrome for clean testing.
+- Open: Figma frames still to update by hand: 29:2012 / 29:2500 manual steps, plus the earlier runway and permission-count nodes.
