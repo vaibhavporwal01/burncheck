@@ -203,3 +203,154 @@ export function useInventory(params: InventoryParams) {
 export async function sendChat(req: Schemas["ChatRequest"]): Promise<Schemas["ChatResponse"]> {
   return unwrap(api.POST("/ai/chat", { body: req }));
 }
+
+// ------------------------------------------------------------------ prompt 5
+
+/** Tutorial cost preview (POST /ai/preview). */
+export function usePreview() {
+  return useMutation({
+    mutationFn: (body: Schemas["TutorialPreviewRequest"]) =>
+      unwrap(api.POST("/ai/preview", { body })),
+  });
+}
+
+export function usePlans() {
+  return useQuery({ queryKey: ["plans"], queryFn: () => unwrap(api.GET("/plans")) });
+}
+
+export function useSavePlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Schemas["SavePlanRequest"]) => unwrap(api.POST("/plans", { body })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["plans"] }),
+  });
+}
+
+/** Run a teardown check (optionally against a saved plan). One Idempotency-Key per click. */
+export function useStartTeardown() {
+  const linkId = useLinkId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (planId?: string) =>
+      unwrap(
+        api.POST("/teardown", {
+          params: { header: { "Idempotency-Key": newIdempotencyKey() } },
+          body: { linkId: linkId!, ...(planId ? { planId } : {}) },
+        }),
+      ),
+    onSuccess: (t) => qc.setQueryData(["teardown", t.id], t),
+  });
+}
+
+export function useTeardown(id: string | null) {
+  return useQuery({
+    queryKey: ["teardown", id],
+    queryFn: () =>
+      unwrap(api.GET("/teardown/{teardownId}", { params: { path: { teardownId: id! } } })),
+    enabled: !!id,
+  });
+}
+
+export function useIncidents() {
+  const linkId = useLinkId();
+  return useQuery({
+    queryKey: ["incidents", linkId],
+    queryFn: () => unwrap(api.GET("/act-now", { params: { query: { linkId: linkId! } } })),
+    enabled: !!linkId,
+  });
+}
+
+export function useUpdateIncidentStep(incidentId: string) {
+  const qc = useQueryClient();
+  const linkId = useLinkId();
+  return useMutation({
+    mutationFn: ({ stepId, done }: { stepId: string; done: boolean }) =>
+      unwrap(
+        api.PATCH("/act-now/{incidentId}/steps/{stepId}", {
+          params: { path: { incidentId, stepId } },
+          body: { done },
+        }),
+      ),
+    onSuccess: (inc) =>
+      qc.setQueryData<Schemas["Incident"][] | { items: Schemas["Incident"][] }>(
+        ["incidents", linkId],
+        (old) =>
+          old && "items" in old
+            ? { items: old.items.map((i) => (i.id === inc.id ? inc : i)) }
+            : old,
+      ),
+  });
+}
+
+export function useSettings() {
+  return useQuery({ queryKey: ["settings"], queryFn: () => unwrap(api.GET("/settings")) });
+}
+
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Schemas["SettingsPatch"]) => unwrap(api.PATCH("/settings", { body })),
+    onSuccess: (s) => qc.setQueryData(["settings"], s),
+  });
+}
+
+export function useProjects() {
+  const linkId = useLinkId();
+  return useQuery({
+    queryKey: ["inventory", "projects", linkId],
+    queryFn: () =>
+      unwrap(api.GET("/inventory/projects", { params: { query: { linkId: linkId! } } })),
+    enabled: !!linkId,
+  });
+}
+
+export function useConversation(id: string | null) {
+  return useQuery({
+    queryKey: ["conversation", id],
+    queryFn: () =>
+      unwrap(
+        api.GET("/ai/conversations/{conversationId}", {
+          params: { path: { conversationId: id! } },
+        }),
+      ),
+    enabled: !!id,
+  });
+}
+
+export function useAdminOverview(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "overview"],
+    queryFn: () => unwrap(api.GET("/admin/overview")),
+    enabled,
+  });
+}
+
+export function useAdminUsers(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "users"],
+    queryFn: () => unwrap(api.GET("/admin/users", { params: { query: { limit: 100 } } })),
+    enabled,
+  });
+}
+
+export function useWrongReports(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin", "wrong-reports"],
+    queryFn: () => unwrap(api.GET("/admin/wrong-reports", { params: { query: { limit: 100 } } })),
+    enabled,
+  });
+}
+
+export function useUpdateWrongReport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: Schemas["WrongReportStatus"] }) =>
+      unwrap(
+        api.PATCH("/admin/wrong-reports/{reportId}", {
+          params: { path: { reportId: id } },
+          body: { status },
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin", "wrong-reports"] }),
+  });
+}

@@ -12,6 +12,7 @@ import {
   SCAN_REGIONS,
   SCANNED_AT,
 } from "./fixtures";
+import { INCIDENTS, SEED_WRONG_REPORTS, SETTINGS } from "./fixtures-extra";
 
 type Finding = Schemas["Finding"];
 type Resource = Schemas["Resource"];
@@ -27,6 +28,11 @@ interface Db {
   wrongReports: Schemas["WrongFindingReport"][];
   conversations: Map<string, Schemas["ChatMessage"][]>;
   scans: Schemas["Scan"][];
+  previews: Map<string, Schemas["TutorialPreview"]>;
+  plans: Schemas["Plan"][];
+  teardowns: Map<string, Schemas["Teardown"]>;
+  incidents: Schemas["Incident"][];
+  settings: Schemas["Settings"];
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -35,9 +41,14 @@ function fresh(): Db {
   return {
     findings: clone(FINDINGS),
     resources: clone(RESOURCES),
-    wrongReports: [],
+    wrongReports: clone(SEED_WRONG_REPORTS),
     conversations: new Map(),
     scans: [],
+    previews: new Map(),
+    plans: [],
+    teardowns: new Map(),
+    incidents: clone(INCIDENTS),
+    settings: clone(SETTINGS),
   };
 }
 

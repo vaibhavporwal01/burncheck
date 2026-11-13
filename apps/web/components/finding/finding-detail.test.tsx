@@ -72,12 +72,13 @@ describe("Finding detail", () => {
 
   it("reports a wrong finding without the resource name by default", async () => {
     const user = userEvent.setup();
+    const seeded = db.wrongReports.length;
     renderWithProviders(<FindingDetail />);
     await user.click(await screen.findByRole("button", { name: "Report wrong finding" }));
     await user.type(await screen.findByLabelText(/What's wrong/), "It is in use");
     await user.click(screen.getByRole("button", { name: "Send report" }));
-    await waitFor(() => expect(db.wrongReports).toHaveLength(1));
-    expect(db.wrongReports[0]).toMatchObject({
+    await waitFor(() => expect(db.wrongReports).toHaveLength(seeded + 1));
+    expect(db.wrongReports.at(-1)).toMatchObject({
       checkId: "burner.nat_gateway",
       region: "us-east-1",
       note: "It is in use",

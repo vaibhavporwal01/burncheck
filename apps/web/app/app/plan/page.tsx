@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/shell/page-placeholder";
+import { PlanScreen } from "@/components/plan/plan-screen";
 
 export const metadata: Metadata = { title: "Plan" };
 
-export default function Page() {
-  return <PagePlaceholder title="Plan" prompt={5} />;
+export default function PlanPage() {
+  return <PlanScreen />;
 }

@@ -15,6 +15,7 @@ import {
   summary,
 } from "./db";
 import { buildHistory, SCAN_REGIONS } from "./fixtures";
+import { extraHandlers } from "./handlers-extra";
 
 /**
  * MSW handlers for api/openapi.yaml, used in the browser (dev, previews, e2e) and in
@@ -81,6 +82,7 @@ const list = (url: URL, name: string) =>
     .filter(Boolean);
 
 export const handlers = [
+  ...extraHandlers,
   http.get(`${API}/me`, () => HttpResponse.json(me)),
 
   http.get(`${API}/fx/usd-inr`, () => HttpResponse.json(fxRate)),
