@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/shell/page-placeholder";
+import { ActNowScreen } from "@/components/act-now/act-now-screen";
 
 export const metadata: Metadata = { title: "Act now" };
 
-export default function Page() {
-  return <PagePlaceholder title="Act now" prompt={5} />;
+export default function ActNowPage() {
+  return <ActNowScreen />;
 }
