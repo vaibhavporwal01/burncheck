@@ -18,7 +18,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatMoney } from "@/lib/money";
-import { maskAccountId, mockMe, mockRunway } from "@/lib/mock/account";
+import { useMe, useRunway } from "@/lib/api/hooks";
+import { maskAccountId } from "@/lib/format";
+import { RUNWAY_TONE, runwayPercent } from "@/lib/runway";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_NAV, isActive, MAIN_NAV } from "./nav";
 
@@ -32,9 +34,10 @@ function initials(name: string | null | undefined): string {
 }
 
 function AccountSwitcher() {
-  const me = mockMe;
-  const active = me.links.find((l) => l.id === me.activeLinkId) ?? me.links[0];
-  const alias = active?.accountAlias ?? "No account";
+  const { data: me } = useMe();
+  const links = me?.links ?? [];
+  const active = links.find((l) => l.id === me?.activeLinkId) ?? links[0];
+  const alias = active?.accountAlias ?? (me ? "No account" : "Loading…");
 
   return (
     <DropdownMenu>
@@ -54,8 +57,8 @@ function AccountSwitcher() {
         <ChevronDown aria-hidden size={14} strokeWidth={1.75} className="text-tertiary" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[224px]">
-        <DropdownMenuLabel>AWS accounts ({me.links.length} of 3)</DropdownMenuLabel>
-        {me.links.map((l) => (
+        <DropdownMenuLabel>AWS accounts ({links.length} of 3)</DropdownMenuLabel>
+        {links.map((l) => (
           <DropdownMenuItem key={l.id}>
             <span className="flex-1 truncate">{l.accountAlias ?? "Pending"}</span>
             <span className="num text-mono-s text-tertiary">{maskAccountId(l.accountId)}</span>
@@ -74,20 +77,22 @@ function AccountSwitcher() {
   );
 }
 
-const RUNWAY_TONE = {
-  ok: { text: "text-blue-text", bar: "bg-blue" },
-  warning: { text: "text-amber-text", bar: "bg-amber" },
-  critical: { text: "text-red-text", bar: "bg-red" },
-} as const;
-
 /** Sidebar credits runway card. Amber under 14 days, red under 7 (SPEC "States to design"). */
 function RunwayCard() {
-  const r = mockRunway;
+  const { data: r, isError } = useRunway();
+  if (!r) {
+    return (
+      <div className="flex h-[78px] flex-col justify-center rounded-button-l border border-subtle bg-inset p-3 text-label-s text-tertiary">
+        {isError ? (
+          "Runway unavailable"
+        ) : (
+          <span className="h-3 w-24 animate-pulse rounded-badge bg-raised" />
+        )}
+      </div>
+    );
+  }
   const tone = RUNWAY_TONE[r.status];
-  const pct =
-    r.creditsTotalCents > 0
-      ? Math.min(100, Math.round((r.creditsRemainingCents * 100) / r.creditsTotalCents))
-      : 0;
+  const pct = runwayPercent(r);
 
   return (
     <Link
@@ -129,7 +134,8 @@ function AccountMenu() {
     () => true,
     () => false,
   );
-  const name = mockMe.displayName ?? mockMe.email;
+  const { data: me } = useMe();
+  const name = me ? (me.displayName ?? me.email) : "";
 
   return (
     <DropdownMenu>
@@ -138,7 +144,7 @@ function AccountMenu() {
         className="flex w-full cursor-pointer items-center gap-2.5 rounded-button px-1.5 py-1 text-left hover:bg-raised"
       >
         <span className="flex size-[26px] shrink-0 items-center justify-center rounded-pill border border-strong bg-raised text-label-s text-secondary">
-          {initials(mockMe.displayName)}
+          {initials(me?.displayName)}
         </span>
         <span className="flex-1 truncate text-label-m text-primary">{name}</span>
         <MoreHorizontal aria-hidden size={16} strokeWidth={1.75} className="text-tertiary" />
@@ -173,7 +179,8 @@ function AccountMenu() {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const accountNav = ACCOUNT_NAV.filter((n) => !n.adminOnly || mockMe.isAdmin);
+  const { data: me } = useMe();
+  const accountNav = ACCOUNT_NAV.filter((n) => !n.adminOnly || me?.isAdmin);
 
   return (
     <aside

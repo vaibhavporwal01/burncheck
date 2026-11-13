@@ -1,0 +1,205 @@
+"use client";
+
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { api, newIdempotencyKey, unwrap, type Schemas } from "./client";
+
+/** Query keys. Everything account-scoped includes the link id. */
+export const qk = {
+  me: ["me"] as const,
+  fx: ["fx"] as const,
+  report: (linkId: string) => ["report", linkId] as const,
+  runway: (linkId: string) => ["runway", linkId] as const,
+  history: (linkId: string, range: string) => ["history", linkId, range] as const,
+  findings: (linkId: string, params: object) => ["findings", linkId, params] as const,
+  finding: (id: string) => ["finding", id] as const,
+  inventory: (linkId: string, params: object) => ["inventory", linkId, params] as const,
+};
+
+export function useMe() {
+  return useQuery({ queryKey: qk.me, queryFn: () => unwrap(api.GET("/me")) });
+}
+
+/** The active AWS link id, or undefined while /me loads. */
+export function useLinkId(): string | undefined {
+  return useMe().data?.activeLinkId ?? undefined;
+}
+
+export function useActiveLink() {
+  const me = useMe();
+  const link = me.data?.links.find((l) => l.id === me.data?.activeLinkId) ?? me.data?.links[0];
+  return { ...me, link };
+}
+
+export function useFxRate() {
+  return useQuery({
+    queryKey: qk.fx,
+    queryFn: () => unwrap(api.GET("/fx/usd-inr")),
+    staleTime: 60 * 60_000,
+  });
+}
+
+export function useReport() {
+  const linkId = useLinkId();
+  return useQuery({
+    queryKey: qk.report(linkId ?? ""),
+    queryFn: () => unwrap(api.GET("/reports/latest", { params: { query: { linkId: linkId! } } })),
+    enabled: !!linkId,
+  });
+}
+
+export function useRunway() {
+  const linkId = useLinkId();
+  return useQuery({
+    queryKey: qk.runway(linkId ?? ""),
+    queryFn: () => unwrap(api.GET("/credits/runway", { params: { query: { linkId: linkId! } } })),
+    enabled: !!linkId,
+  });
+}
+
+export function useHistory(range: "30d" | "90d" | "12m" = "30d") {
+  const linkId = useLinkId();
+  return useQuery({
+    queryKey: qk.history(linkId ?? "", range),
+    queryFn: () => unwrap(api.GET("/history", { params: { query: { linkId: linkId!, range } } })),
+    enabled: !!linkId,
+  });
+}
+
+export interface FindingsParams {
+  status?: Schemas["FindingStatus"][];
+  severity?: Schemas["Severity"][];
+  category?: Schemas["FindingCategory"];
+  sort?: "cost" | "severity" | "newest";
+}
+
+/** First 100 findings matching the filters (an account has a few dozen at most). */
+export function useFindings(params: FindingsParams = {}) {
+  const linkId = useLinkId();
+  return useQuery({
+    queryKey: qk.findings(linkId ?? "", params),
+    queryFn: () =>
+      unwrap(
+        api.GET("/findings", {
+          params: { query: { linkId: linkId!, limit: 100, ...params } },
+        }),
+      ),
+    enabled: !!linkId,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useFinding(id: string) {
+  return useQuery({
+    queryKey: qk.finding(id),
+    queryFn: () =>
+      unwrap(api.GET("/findings/{findingId}", { params: { path: { findingId: id } } })),
+  });
+}
+
+/** Refresh everything a finding change can affect (report, lists, history, inventory). */
+function useInvalidateAccount() {
+  const qc = useQueryClient();
+  return (finding?: Schemas["Finding"]) => {
+    if (finding) qc.setQueryData(qk.finding(finding.id), finding);
+    for (const key of ["report", "findings", "history", "inventory", "runway"]) {
+      void qc.invalidateQueries({ queryKey: [key] });
+    }
+  };
+}
+
+/** "I fixed it, re-check": the only path to Fixed. One Idempotency-Key per click. */
+export function useRecheck(findingId: string) {
+  const invalidate = useInvalidateAccount();
+  return useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/findings/{findingId}/recheck", {
+          params: { path: { findingId }, header: { "Idempotency-Key": newIdempotencyKey() } },
+        }),
+      ),
+    onSuccess: (res) => invalidate(res.finding),
+  });
+}
+
+export function useSnooze(findingId: string) {
+  const invalidate = useInvalidateAccount();
+  return useMutation({
+    mutationFn: (reason: string) =>
+      unwrap(
+        api.POST("/findings/{findingId}/snooze", {
+          params: { path: { findingId } },
+          body: { reason },
+        }),
+      ),
+    onSuccess: (f) => invalidate(f),
+  });
+}
+
+export function useReportWrongFinding(findingId: string) {
+  return useMutation({
+    mutationFn: (body: Schemas["WrongFindingReportRequest"]) =>
+      unwrap(
+        api.POST("/findings/{findingId}/wrong-reports", {
+          params: { path: { findingId } },
+          body,
+        }),
+      ),
+  });
+}
+
+export function useTriggerScan() {
+  const linkId = useLinkId();
+  return useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/scans", {
+          params: { header: { "Idempotency-Key": newIdempotencyKey() } },
+          body: { linkId: linkId! },
+        }),
+      ),
+  });
+}
+
+export interface InventoryParams {
+  service?: string[];
+  region?: string[];
+  q?: string;
+  sort?: "cost_desc" | "cost_asc" | "name" | "region" | "service" | "newest";
+}
+
+export function useInventory(params: InventoryParams) {
+  const linkId = useLinkId();
+  return useInfiniteQuery({
+    queryKey: qk.inventory(linkId ?? "", params),
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/inventory", {
+          params: {
+            query: {
+              linkId: linkId!,
+              limit: 50,
+              ...(params.service?.length ? { service: params.service } : {}),
+              ...(params.region?.length ? { region: params.region } : {}),
+              ...(params.q ? { q: params.q } : {}),
+              ...(params.sort ? { sort: params.sort } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
+          },
+        }),
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled: !!linkId,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export async function sendChat(req: Schemas["ChatRequest"]): Promise<Schemas["ChatResponse"]> {
+  return unwrap(api.POST("/ai/chat", { body: req }));
+}

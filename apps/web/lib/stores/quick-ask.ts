@@ -1,8 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import type { Schemas } from "@/lib/api/client";
-import { mockChat } from "@/lib/chat/mock";
+import { ApiError, type Schemas } from "@/lib/api/client";
+import { sendChat } from "@/lib/api/hooks";
 
 type ChatMessage = Schemas["ChatMessage"];
 type ChatContext = Schemas["ChatContext"];
@@ -29,8 +29,8 @@ interface QuickAskState {
   reset: () => void;
 }
 
-/** Swappable for tests and for the real API client (prompt 4 / 14). */
-export const chatTransport = { send: mockChat };
+/** POST /v1/ai/chat (MSW in dev and tests). Swappable in tests. */
+export const chatTransport = { send: sendChat };
 
 export const useQuickAskStore = create<QuickAskState>()((set, get) => ({
   open: false,
@@ -73,8 +73,14 @@ export const useQuickAskStore = create<QuickAskState>()((set, get) => ({
         messages: [...s.messages.filter((m) => m.id !== optimistic.id), res.userMessage, res.reply],
         pending: false,
       }));
-    } catch {
-      set({ pending: false, error: "Couldn't get an answer. Try again." });
+    } catch (err) {
+      const quota = err instanceof ApiError && err.status === 429;
+      set({
+        pending: false,
+        error: quota
+          ? "Daily limit reached, resets at midnight."
+          : "Couldn't get an answer. Try again.",
+      });
     }
   },
 

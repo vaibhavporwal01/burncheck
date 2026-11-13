@@ -1,0 +1,144 @@
+import type { Schemas } from "@/lib/api/client";
+import {
+  FINDINGS,
+  fxRate,
+  LINK_ID,
+  me,
+  PROJECTS,
+  REPORT_ID,
+  RESOURCES,
+  runway,
+  SCAN_ID,
+  SCAN_REGIONS,
+  SCANNED_AT,
+} from "./fixtures";
+
+type Finding = Schemas["Finding"];
+type Resource = Schemas["Resource"];
+
+/**
+ * In-memory, mutable copy of the fixtures. Re-check and snooze change it, so the UI
+ * behaves like the real API within one session. `resetDb()` restores the fixtures
+ * (used between tests).
+ */
+interface Db {
+  findings: Finding[];
+  resources: Resource[];
+  wrongReports: Schemas["WrongFindingReport"][];
+  conversations: Map<string, Schemas["ChatMessage"][]>;
+  scans: Schemas["Scan"][];
+}
+
+const clone = <T>(v: T): T => structuredClone(v);
+
+function fresh(): Db {
+  return {
+    findings: clone(FINDINGS),
+    resources: clone(RESOURCES),
+    wrongReports: [],
+    conversations: new Map(),
+    scans: [],
+  };
+}
+
+export let db: Db = fresh();
+export function resetDb() {
+  db = fresh();
+}
+
+export { fxRate, LINK_ID, me, PROJECTS, runway };
+
+/** Score is always out of 100 (DECISIONS #9): 100 minus weighted open findings. */
+const WEIGHT: Record<Schemas["Severity"], number> = { critical: 13, high: 7, medium: 4, low: 2 };
+
+export function summary(f: Finding): Schemas["FindingSummary"] {
+  return {
+    id: f.id,
+    linkId: f.linkId,
+    checkId: f.checkId,
+    title: f.title,
+    category: f.category,
+    severity: f.severity,
+    status: f.status,
+    region: f.region,
+    resource: f.resource,
+    estimatedMonthlyCents: f.estimatedMonthlyCents,
+    ...(f.estimatedMonthlyRange ? { estimatedMonthlyRange: f.estimatedMonthlyRange } : {}),
+    firstSeenAt: f.firstSeenAt,
+  };
+}
+
+const SEV_RANK: Record<Schemas["Severity"], number> = { critical: 0, high: 1, medium: 2, low: 3 };
+
+/** Home ordering: $/month first, then severity (SPEC "Fix loop"). */
+export function byCostThenSeverity(a: Finding, b: Finding) {
+  return (
+    b.estimatedMonthlyCents - a.estimatedMonthlyCents || SEV_RANK[a.severity] - SEV_RANK[b.severity]
+  );
+}
+
+export function bySeverityThenCost(a: Finding, b: Finding) {
+  return (
+    SEV_RANK[a.severity] - SEV_RANK[b.severity] || b.estimatedMonthlyCents - a.estimatedMonthlyCents
+  );
+}
+
+export function buildReport(): Schemas["Report"] {
+  const open = db.findings.filter((f) => f.status === "open");
+  const counts = { critical: 0, high: 0, medium: 0, low: 0, fixed: 0 };
+  for (const f of db.findings) {
+    if (f.status === "open") counts[f.severity] += 1;
+    if (f.status === "fixed") counts.fixed += 1;
+  }
+  const penalty = open.reduce((t, f) => t + WEIGHT[f.severity], 0);
+
+  const byService = new Map<string, number>();
+  for (const r of db.resources) {
+    if (r.estimatedMonthlyCents > 0) {
+      byService.set(r.service, (byService.get(r.service) ?? 0) + r.estimatedMonthlyCents);
+    }
+  }
+
+  // "Fix first": critical first (it is urgent even at $0), then cost and severity.
+  const fixFirst = [...open]
+    .sort((a, b) =>
+      a.severity === "critical" && b.severity !== "critical"
+        ? -1
+        : b.severity === "critical" && a.severity !== "critical"
+          ? 1
+          : byCostThenSeverity(a, b),
+    )
+    .slice(0, 3)
+    .map(summary);
+
+  return {
+    id: REPORT_ID,
+    linkId: LINK_ID,
+    scanId: SCAN_ID,
+    status: "complete",
+    scannedAt: SCANNED_AT,
+    score: Math.max(0, 100 - penalty),
+    burnMonthlyCents: db.resources.reduce((t, r) => t + r.estimatedMonthlyCents, 0),
+    regionsScanned: SCAN_REGIONS.length,
+    findingsBySeverity: counts,
+    fixFirst,
+    burnByService: [...byService.entries()]
+      .map(([service, monthlyCents]) => ({ service, monthlyCents }))
+      .sort((a, b) => b.monthlyCents - a.monthlyCents),
+    coverageGaps: [],
+  };
+}
+
+/** Mock re-check: burners pass (the user deleted the resource); others still fail. */
+export function recheck(f: Finding): Schemas["RecheckResult"] {
+  if (f.status === "fixed") return { outcome: "fixed", finding: f, savedMonthlyCents: 0 };
+  if (f.category !== "burner")
+    return { outcome: "still_present", finding: f, savedMonthlyCents: 0 };
+
+  f.status = "fixed";
+  f.fixedAt = new Date().toISOString();
+  f.snooze = null;
+  const resourceId = f.resource?.resourceId;
+  if (resourceId) db.resources = db.resources.filter((r) => r.id !== resourceId);
+  return { outcome: "fixed", finding: f, savedMonthlyCents: f.estimatedMonthlyCents };
+}

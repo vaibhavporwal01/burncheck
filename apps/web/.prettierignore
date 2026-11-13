@@ -7,3 +7,4 @@ test-results/
 next-env.d.ts
 pnpm-lock.yaml
 AGENTS.md
+public/mockServiceWorker.js

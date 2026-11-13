@@ -463,6 +463,10 @@ paths:
         - name: projectId
           in: query
           schema: { $ref: "#/components/schemas/Uuid" }
+        - name: q
+          in: query
+          description: Case-insensitive match on name, AWS resource id or type.
+          schema: { type: string, minLength: 1, maxLength: 128 }
         - name: sort
           in: query
           schema:

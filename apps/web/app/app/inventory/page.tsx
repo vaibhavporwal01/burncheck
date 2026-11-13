@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { PagePlaceholder } from "@/components/shell/page-placeholder";
+import { Suspense } from "react";
+import { InventoryScreen } from "@/components/inventory/inventory-screen";
 
 export const metadata: Metadata = { title: "Inventory" };
 
-export default function Page() {
-  return <PagePlaceholder title="Inventory" prompt={4} />;
+export default function InventoryPage() {
+  // useSearchParams (?q=) needs a Suspense boundary under cacheComponents.
+  return (
+    <Suspense>
+      <InventoryScreen />
+    </Suspense>
+  );
 }

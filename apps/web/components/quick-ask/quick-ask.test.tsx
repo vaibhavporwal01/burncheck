@@ -1,19 +1,23 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Tooltip } from "radix-ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "@/lib/api/client";
 import { chatTransport, useQuickAskStore } from "@/lib/stores/quick-ask";
+import { renderWithProviders } from "@/test/render";
 import { QuickAsk } from "./quick-ask";
 
 const nav = vi.hoisted(() => ({ pathname: "/app" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 
 function renderQA() {
-  return render(
-    <Tooltip.Provider>
-      <QuickAsk />
-    </Tooltip.Provider>,
+  return renderWithProviders(<QuickAsk />);
+}
+
+/** Open the panel and wait until the account (link) has loaded. */
+async function openPanel(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /Ask BurnCheck/ }));
+  await waitFor(() =>
+    expect(screen.getByTestId("quick-ask-context")).toHaveTextContent("vaibhav-personal"),
   );
 }
 
@@ -94,7 +98,7 @@ describe("Quick Ask", () => {
     chatTransport.send = send;
     const user = userEvent.setup();
     renderQA();
-    await user.click(screen.getByRole("button", { name: /Ask BurnCheck/ }));
+    await openPanel(user);
 
     await user.type(screen.getByRole("textbox", { name: "Message" }), "what costs most?{Enter}");
     expect(screen.getByRole("status")).toHaveTextContent("Thinking");
@@ -105,6 +109,21 @@ describe("Quick Ask", () => {
     await act(async () => resolve(reply("The EKS cluster.")));
     expect(await screen.findByText("The EKS cluster.")).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("gets a full answer from the mock API after the 800 ms thinking state", async () => {
+    const user = userEvent.setup();
+    renderQA();
+    await openPanel(user);
+    await user.click(screen.getByRole("button", { name: "What should I fix first?" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Thinking");
+    expect(
+      await screen.findByText(/Start with the exposed access key/, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Access key exposed/ })).toHaveAttribute(
+      "href",
+      "/app/findings/0b6e1d3a-0000-4000-8000-000000000001",
+    );
   });
 
   it("Shift+Enter adds a new line instead of sending", async () => {
@@ -124,7 +143,7 @@ describe("Quick Ask", () => {
     chatTransport.send = send;
     const user = userEvent.setup();
     renderQA();
-    await user.click(screen.getByRole("button", { name: /Ask BurnCheck/ }));
+    await openPanel(user);
     await user.click(screen.getByRole("button", { name: "Remove page context" }));
     await user.click(screen.getByRole("button", { name: "What should I fix first?" }));
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ context: null }));
@@ -134,7 +153,7 @@ describe("Quick Ask", () => {
     chatTransport.send = vi.fn(async () => reply('<img src=x onerror="alert(1)">'));
     const user = userEvent.setup();
     const { container } = renderQA();
-    await user.click(screen.getByRole("button", { name: /Ask BurnCheck/ }));
+    await openPanel(user);
     await user.click(screen.getByRole("button", { name: "What should I fix first?" }));
     expect(await screen.findByText('<img src=x onerror="alert(1)">')).toBeInTheDocument();
     expect(document.querySelector("img[src=x]")).toBeNull();

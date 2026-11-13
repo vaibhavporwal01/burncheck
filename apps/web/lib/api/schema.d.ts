@@ -1890,6 +1890,8 @@ export interface operations {
         service?: string[];
         region?: components["schemas"]["Region"][];
         projectId?: components["schemas"]["Uuid"];
+        /** @description Case-insensitive match on name, AWS resource id or type. */
+        q?: string;
         sort?: "cost_desc" | "cost_asc" | "name" | "region" | "service" | "newest";
         /** @description Opaque cursor from the previous page's `nextCursor`. */
         cursor?: components["parameters"]["Cursor"];

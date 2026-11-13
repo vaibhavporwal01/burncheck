@@ -1,25 +1,29 @@
 "use client";
 
+import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { Tooltip } from "radix-ui";
-import { useEffect, type ReactNode } from "react";
-import { FxRateProvider } from "@/components/bc/money";
+import { useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/toast";
+import { makeQueryClient } from "@/lib/query-client";
 import { useCurrencyStore } from "@/lib/stores/currency";
 
 /** Client-side providers for the whole app. */
 export function Providers({ children }: { children: ReactNode }) {
+  const [queryClient] = useState(makeQueryClient);
+
   useEffect(() => {
     void useCurrencyStore.persist.rehydrate();
   }, []);
 
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
-      <Tooltip.Provider delayDuration={300}>
-        {/* The real rate comes from GET /fx/usd-inr (prompt 4). Until then INR is unavailable. */}
-        <FxRateProvider rate={null}>{children}</FxRateProvider>
-        <Toaster />
-      </Tooltip.Provider>
+      <QueryClientProvider client={queryClient}>
+        <Tooltip.Provider delayDuration={300}>
+          {children}
+          <Toaster />
+        </Tooltip.Provider>
+      </QueryClientProvider>
     </ThemeProvider>
   );
 }

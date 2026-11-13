@@ -14,8 +14,10 @@ import {
 } from "react";
 import type { Schemas } from "@/lib/api/client";
 import { contextFromPath, PAGE_LABEL, SUGGESTIONS } from "@/lib/chat/context";
-import { mockLastScan, mockMe } from "@/lib/mock/account";
+import { useActiveLink, useReport } from "@/lib/api/hooks";
+import { timeAgo } from "@/lib/format";
 import { useQuickAskStore } from "@/lib/stores/quick-ask";
+import { usePageTitle } from "@/lib/stores/page-title";
 import { cn } from "@/lib/utils";
 
 const ASK_PAGE = "/app/ask";
@@ -230,15 +232,25 @@ export function QuickAsk() {
   const listEndRef = useRef<HTMLDivElement>(null);
 
   const context = contextFromPath(pathname);
-  const linkId = mockMe.activeLinkId ?? "";
-  const alias = mockMe.links.find((l) => l.id === linkId)?.accountAlias ?? "your account";
+  const { link } = useActiveLink();
+  const report = useReport();
+  const linkId = link?.id ?? "";
+  const alias = link?.accountAlias ?? "your account";
+  const scanned = report.data ? `scan ${timeAgo(report.data.scannedAt)}` : "no scan yet";
+  const pageTitle = usePageTitle((st) => st.title);
+  const pageLabel =
+    context.page === "finding" && pageTitle ? `Finding: ${pageTitle}` : PAGE_LABEL[context.page];
   const suggestions = SUGGESTIONS[context.page];
 
   useEffect(() => {
     listEndRef.current?.scrollIntoView?.({ block: "end" });
   }, [messages.length, pending]);
 
+  // Nothing can be asked until we know which account (link) the question is about.
+  const canSend = !!linkId && !pending;
+
   function ask(text: string) {
+    if (!linkId) return;
     void send({ linkId, message: text, context: contextRemoved ? null : context });
   }
 
@@ -330,8 +342,7 @@ export function QuickAsk() {
             ) : (
               <>
                 <span className="min-w-0 flex-1 truncate" data-testid="quick-ask-context">
-                  Sees: {PAGE_LABEL[context.page]} · {alias} · scan {mockLastScan.minutesAgo} min
-                  ago
+                  Sees: {pageLabel} · {alias} · {scanned}
                 </span>
                 <IconButton label="Remove page context" onClick={() => setContextRemoved(true)}>
                   <X aria-hidden size={14} strokeWidth={1.75} />
@@ -352,8 +363,9 @@ export function QuickAsk() {
                   <button
                     key={s}
                     type="button"
+                    disabled={!canSend}
                     onClick={() => ask(s)}
-                    className="cursor-pointer rounded-button border border-subtle px-3 py-2 text-left text-label-m text-secondary hover:border-strong hover:text-primary"
+                    className="cursor-pointer rounded-button border border-subtle px-3 py-2 text-left text-label-m text-secondary hover:border-strong hover:text-primary disabled:cursor-wait disabled:opacity-60"
                   >
                     {s}
                   </button>
@@ -380,7 +392,7 @@ export function QuickAsk() {
                   <button
                     key={s}
                     type="button"
-                    disabled={pending}
+                    disabled={!canSend}
                     onClick={() => ask(s)}
                     className="cursor-pointer rounded-button border border-subtle px-2.5 py-1.5 text-label-s text-secondary hover:border-strong hover:text-primary disabled:opacity-50"
                   >
@@ -389,7 +401,7 @@ export function QuickAsk() {
                 ))}
               </div>
             ) : null}
-            <Composer onSend={ask} disabled={pending} autoFocusRef={inputRef} />
+            <Composer onSend={ask} disabled={!canSend} autoFocusRef={inputRef} />
             <p className="flex justify-between gap-4 font-mono text-mono-s whitespace-nowrap text-tertiary">
               <span>Enter send · Shift+Enter new line</span>
               <span>Esc close</span>

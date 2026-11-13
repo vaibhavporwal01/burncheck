@@ -15,9 +15,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
-import { newIdempotencyKey } from "@/lib/api/client";
-import { mockLastScan, mockMe, REGIONS } from "@/lib/mock/account";
+import { ApiError } from "@/lib/api/client";
+import { useActiveLink, useReport, useTriggerScan } from "@/lib/api/hooks";
+import { REGIONS } from "@/lib/aws/regions";
+import { timeAgo } from "@/lib/format";
 import { useRegionStore } from "@/lib/stores/region";
+import { usePageTitle } from "@/lib/stores/page-title";
 import { titleForPath } from "./nav";
 
 function isTypingTarget(el: EventTarget | null): boolean {
@@ -103,20 +106,27 @@ function SearchBox() {
 }
 
 function ScanNow() {
-  const [busy, setBusy] = useState(false);
+  // POST /scans with one Idempotency-Key per click (CLAUDE.md rule 8).
+  const scan = useTriggerScan();
+  const busy = scan.isPending;
   return (
     <Button
       variant="primary"
       disabled={busy}
-      onClick={() => {
-        // One Idempotency-Key per click (CLAUDE.md rule 8). Real POST /scans comes later.
-        const key = newIdempotencyKey();
-        setBusy(true);
-        setTimeout(() => {
-          setBusy(false);
-          toast.success("Scan queued", { description: `Request ${key.slice(0, 8)}` });
-        }, 400);
-      }}
+      onClick={() =>
+        scan.mutate(undefined, {
+          onSuccess: () =>
+            toast.success("Scan queued", {
+              description: "Results appear as each region finishes.",
+            }),
+          onError: (err) =>
+            toast.error(
+              err instanceof ApiError && err.status === 429
+                ? "You can scan once a minute. Try again shortly."
+                : "Couldn't start a scan.",
+            ),
+        })
+      }
     >
       <RefreshCw aria-hidden className={busy ? "animate-spin" : undefined} strokeWidth={1.75} />
       Scan now
@@ -143,28 +153,64 @@ function Notifications() {
 
 export function TopBar() {
   const pathname = usePathname();
-  const alias =
-    mockMe.links.find((l) => l.id === mockMe.activeLinkId)?.accountAlias ?? "No account";
+  const { link } = useActiveLink();
+  const report = useReport();
+  const alias = link?.accountAlias ?? "";
+  const pageTitle = usePageTitle((s) => s.title);
   const title = titleForPath(pathname);
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-subtle px-8">
-      <nav aria-label="Breadcrumb">
-        <ol className="flex items-center gap-2 text-label-m whitespace-nowrap">
+      <nav aria-label="Breadcrumb" className="min-w-0 flex-1 overflow-hidden">
+        <ol className="flex min-w-0 items-center gap-2 text-label-m whitespace-nowrap">
           <li className="text-tertiary">{alias}</li>
           <li aria-hidden className="text-tertiary">
             ›
           </li>
-          <li aria-current="page" className="text-primary">
-            {title}
-          </li>
+          {pageTitle && title === "Finding" ? (
+            <>
+              <li className="hidden text-tertiary min-[1400px]:block">Findings</li>
+              <li aria-hidden className="hidden text-tertiary min-[1400px]:block">
+                ›
+              </li>
+              <li aria-current="page" className="min-w-0 truncate text-primary">
+                {pageTitle}
+              </li>
+            </>
+          ) : (
+            <li aria-current="page" className="text-primary">
+              {title}
+            </li>
+          )}
         </ol>
       </nav>
       <div className="flex shrink-0 items-center gap-3.5">
-        <p className="flex items-center gap-[7px] text-label-s whitespace-nowrap text-tertiary">
-          <span aria-hidden className="size-1.5 rounded-full bg-mint" />
-          Scanned {mockLastScan.minutesAgo} min ago
-          <span className="hidden min-[1400px]:inline">· {mockLastScan.regionCount} regions</span>
+        <p
+          className="flex items-center gap-[7px] text-label-s whitespace-nowrap text-tertiary"
+          title={
+            report.data
+              ? `Scanned ${timeAgo(report.data.scannedAt)} · ${report.data.regionsScanned} regions`
+              : undefined
+          }
+        >
+          <span
+            aria-hidden
+            className={
+              report.data?.status === "partial"
+                ? "size-1.5 rounded-full bg-amber"
+                : "size-1.5 rounded-full bg-mint"
+            }
+          />
+          {/* Below 1400px (and on detail pages, as in Figma) only the dot shows; the text stays for screen readers. */}
+          <span
+            className={
+              pageTitle && title === "Finding" ? "sr-only" : "sr-only min-[1400px]:not-sr-only"
+            }
+          >
+            {report.data
+              ? `Scanned ${timeAgo(report.data.scannedAt)} · ${report.data.regionsScanned} regions`
+              : "Not scanned yet"}
+          </span>
         </p>
         <CurrencyToggle />
         <RegionSelector />
