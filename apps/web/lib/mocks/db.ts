@@ -37,6 +37,12 @@ interface Db {
   chatCount: number;
   links: Schemas["Link"][];
   deleted: boolean;
+  /** Connect AWS mock: when each pending link was created (ms). */
+  linkCreatedAt: Map<string, number>;
+  /** Pending links connect by themselves after this long (the "stack finished" moment). */
+  connectDelayMs: number;
+  /** Timestamps of manual verify attempts (5 per hour, SPEC loophole 16). */
+  verifyAttempts: number[];
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -56,6 +62,9 @@ function fresh(): Db {
     chatCount: 2,
     links: clone(LINKS),
     deleted: false,
+    linkCreatedAt: new Map(),
+    connectDelayMs: 8000,
+    verifyAttempts: [],
   };
 }
 

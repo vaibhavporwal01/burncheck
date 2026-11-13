@@ -15,6 +15,7 @@ import {
   summary,
 } from "./db";
 import { buildHistory, SCAN_REGIONS } from "./fixtures";
+import { connectHandlers } from "./handlers-connect";
 import { extraHandlers } from "./handlers-extra";
 
 /**
@@ -94,6 +95,7 @@ export const handlers = [
     }
     return undefined;
   }),
+  ...connectHandlers,
   ...extraHandlers,
   http.get(`${API}/me`, () =>
     HttpResponse.json({
@@ -295,13 +297,16 @@ export const handlers = [
     if (!requireIdempotencyKey(request))
       return problem(400, "Idempotency-Key header is required", "validation_failed");
     const body = await readJson<Schemas["TriggerScanRequest"]>(request, ["linkId"]);
-    if (!body || body.linkId !== LINK_ID) return notFound();
+    const link = body && db.links.find((l) => l.id === body.linkId && l.status === "connected");
+    if (!body || !link) return notFound();
     // Dedupe per link within 5 minutes (CLAUDE.md rule 8).
-    const recent = db.scans.find((s) => Date.now() - new Date(s.queuedAt).getTime() < 5 * 60_000);
+    const recent = db.scans.find(
+      (s) => s.linkId === link.id && Date.now() - new Date(s.queuedAt).getTime() < 5 * 60_000,
+    );
     if (recent) return HttpResponse.json(recent, { status: 202 });
     const scan: Schemas["Scan"] = {
       id: crypto.randomUUID(),
-      linkId: LINK_ID,
+      linkId: link.id,
       status: "queued",
       trigger: "manual",
       queuedAt: new Date().toISOString(),

@@ -16,6 +16,7 @@ import {
 } from "@/lib/api/hooks";
 import { dateTime, timeAgo } from "@/lib/format";
 import { useQuickAskStore } from "@/lib/stores/quick-ask";
+import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 
 type Incident = Schemas["Incident"];
@@ -30,15 +31,6 @@ const HEADLINE: Record<Incident["kind"], { title: string; lead: string }> = {
     lead: "Something started resources where you have never worked. Treat it as a compromise until you know otherwise.",
   },
 };
-
-async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success("Command copied");
-  } catch {
-    toast.error("Couldn't copy. Select the text and copy it manually.");
-  }
-}
 
 function Steps({ incident }: { incident: Incident }) {
   const update = useUpdateIncidentStep(incident.id);
@@ -107,7 +99,7 @@ function Steps({ incident }: { incident: Incident }) {
                       <button
                         type="button"
                         aria-label={`Copy command for step ${s.order}`}
-                        onClick={() => void copy(s.command!)}
+                        onClick={() => void copyText(s.command!, "Command")}
                         className="cursor-pointer rounded-badge p-1 text-tertiary hover:bg-raised hover:text-primary"
                       >
                         <Copy aria-hidden size={13} strokeWidth={1.75} />

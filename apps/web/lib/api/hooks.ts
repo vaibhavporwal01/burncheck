@@ -374,3 +374,56 @@ export function useDeleteLink() {
 export function useDeleteAccount() {
   return useMutation({ mutationFn: () => unwrap(api.DELETE("/me")) });
 }
+
+// ------------------------------------------------------------------ prompt 6: connect
+
+/** How often Connect polls a pending link, and when to offer the manual fallback. */
+export const connectTiming = { pollMs: 5_000, fallbackAfterMs: 120_000 };
+
+export function useCreateLink() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (label: Schemas["LinkLabel"]) => unwrap(api.POST("/links", { body: { label } })),
+    onSuccess: (link) => {
+      qc.setQueryData(["link", link.id], link);
+      void qc.invalidateQueries({ queryKey: ["links"] });
+    },
+  });
+}
+
+/** A link, polled while it is still pending (waiting for the stack). */
+export function useLink(id: string | null) {
+  return useQuery({
+    queryKey: ["link", id],
+    queryFn: () => unwrap(api.GET("/links/{linkId}", { params: { path: { linkId: id! } } })),
+    enabled: !!id,
+    refetchInterval: (q) => (q.state.data?.status === "pending" ? connectTiming.pollMs : false),
+  });
+}
+
+export function useVerifyLink(id: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (accountId: string) =>
+      unwrap(
+        api.POST("/links/{linkId}/verify", {
+          params: { path: { linkId: id! } },
+          body: { accountId },
+        }),
+      ),
+    onSuccess: (link) => qc.setQueryData(["link", link.id], link),
+  });
+}
+
+/** POST /scans for a specific link (the first scan right after connecting). */
+export function useStartScan() {
+  return useMutation({
+    mutationFn: (linkId: string) =>
+      unwrap(
+        api.POST("/scans", {
+          params: { header: { "Idempotency-Key": newIdempotencyKey() } },
+          body: { linkId },
+        }),
+      ),
+  });
+}

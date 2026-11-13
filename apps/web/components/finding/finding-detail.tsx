@@ -24,6 +24,7 @@ import { dateTime, shortDate, timeAgo } from "@/lib/format";
 import { useSetPageTitle } from "@/lib/stores/page-title";
 import { useNow } from "@/lib/use-now";
 import { useQuickAskStore } from "@/lib/stores/quick-ask";
+import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { safeConsoleUrl } from "@/lib/validation";
 import { ReportWrongDialog, SnoozeDialog } from "./finding-dialogs";
@@ -38,15 +39,6 @@ const CATEGORY_LABEL: Record<Schemas["FindingCategory"], string> = {
 };
 
 const HOURS_PER_MONTH = 730;
-
-async function copy(text: string, what: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(`${what} copied`);
-  } catch {
-    toast.error("Couldn't copy. Select the text and copy it manually.");
-  }
-}
 
 // -------------------------------------------------------------------- pieces
 
@@ -138,7 +130,7 @@ function FixSteps({ steps }: { steps: Schemas["FixStep"][] }) {
                   <button
                     type="button"
                     aria-label={`Copy command: ${s.title}`}
-                    onClick={() => void copy(s.command!, "Command")}
+                    onClick={() => void copyText(s.command!, "Command")}
                     className="cursor-pointer rounded-badge p-1 text-tertiary hover:bg-raised hover:text-primary"
                   >
                     <Copy aria-hidden size={14} strokeWidth={1.75} />
@@ -172,7 +164,7 @@ function FixSteps({ steps }: { steps: Schemas["FixStep"][] }) {
                     <button
                       type="button"
                       aria-label={`Copy console path: ${s.consolePath}`}
-                      onClick={() => void copy(s.consolePath!, "Console path")}
+                      onClick={() => void copyText(s.consolePath!, "Console path")}
                       className="cursor-pointer rounded-badge p-1 text-tertiary hover:bg-raised hover:text-primary"
                     >
                       <Copy aria-hidden size={12} strokeWidth={1.75} />
@@ -406,7 +398,7 @@ export function FindingDetail() {
               <button
                 type="button"
                 aria-label="Copy resource id"
-                onClick={() => void copy(f.resource!.awsResourceId, "Resource id")}
+                onClick={() => void copyText(f.resource!.awsResourceId, "Resource id")}
                 className="cursor-pointer rounded-badge p-1 hover:bg-raised hover:text-primary"
               >
                 <Copy aria-hidden size={13} strokeWidth={1.75} />
