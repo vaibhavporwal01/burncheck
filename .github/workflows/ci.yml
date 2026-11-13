@@ -32,6 +32,8 @@ jobs:
         run: pnpm --dir apps/web lint:api
       - name: Generated API types are up to date
         run: pnpm --dir apps/web gen:api && git diff --exit-code -- apps/web/lib/api/schema.d.ts
+      - name: Generated role policy is up to date
+        run: pnpm --dir apps/web gen:policy && git diff --exit-code -- apps/web/lib/generated/readonly-policy.json
       - run: pnpm typecheck
       - run: pnpm test
 

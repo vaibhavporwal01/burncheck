@@ -1,0 +1,76 @@
+{
+  "$comment": "Plain-English meaning of every action in templates/burncheck-readonly.yaml, grouped for the Connect AWS screen and the setup guide. Shared with Android. A test fails if any template action is missing here or if this lists an action the template doesn't grant.",
+  "groups": [
+    {
+      "id": "security",
+      "title": "Account security",
+      "actions": {
+        "iam:GetAccountSummary": "See whether the root user has MFA and access keys (counts only)",
+        "iam:ListAccountAliases": "Read your account's nickname, so you can confirm the right account connected",
+        "iam:ListUsers": "List IAM user names",
+        "iam:ListMFADevices": "See which users have MFA turned on",
+        "iam:ListAccessKeys": "See access key ids and their age, never the secret part",
+        "iam:ListAttachedUserPolicies": "See if AWS quarantined a leaked key",
+        "cloudtrail:DescribeTrails": "Check that CloudTrail exists",
+        "cloudtrail:GetTrailStatus": "Check that CloudTrail is logging",
+        "ec2:DescribeSecurityGroups": "Find ports 22 and 3389 open to the whole internet"
+      }
+    },
+    {
+      "id": "storage",
+      "title": "S3 buckets",
+      "actions": {
+        "s3:ListAllMyBuckets": "List bucket names",
+        "s3:GetBucketPolicyStatus": "See whether a bucket is public",
+        "s3:GetBucketPublicAccessBlock": "Read each bucket's public-access block",
+        "s3:GetAccountPublicAccessBlock": "Read the account-wide public-access block"
+      }
+    },
+    {
+      "id": "billing",
+      "title": "Billing setup and credits",
+      "actions": {
+        "budgets:ViewBudget": "Check that a budget exists",
+        "cloudwatch:DescribeAlarms": "Check for a billing alarm",
+        "freetier:GetAccountPlanState": "Read your Free plan status, credits left and expiry date"
+      }
+    },
+    {
+      "id": "burners",
+      "title": "Things that cost money",
+      "actions": {
+        "ec2:DescribeRegions": "List the regions to scan",
+        "ec2:DescribeInstances": "Find running EC2 instances",
+        "ec2:DescribeNatGateways": "Find NAT gateways",
+        "ec2:DescribeAddresses": "Find unattached public IPs",
+        "ec2:DescribeVolumes": "Find unattached EBS volumes",
+        "ec2:DescribeSnapshots": "Find old snapshots you own",
+        "elasticloadbalancing:DescribeLoadBalancers": "Find load balancers",
+        "rds:DescribeDBInstances": "Find RDS databases (settings only, never your data)",
+        "eks:ListClusters": "Find EKS clusters",
+        "sagemaker:ListEndpoints": "Find SageMaker endpoints",
+        "sagemaker:DescribeEndpoint": "Read a SageMaker endpoint's size and status",
+        "sagemaker:ListNotebookInstances": "Find SageMaker notebooks",
+        "sagemaker:DescribeNotebookInstance": "Read a SageMaker notebook's size and status",
+        "es:ListDomainNames": "Find OpenSearch domains",
+        "aoss:ListCollections": "Find OpenSearch Serverless collections",
+        "elasticache:DescribeCacheClusters": "Find ElastiCache clusters",
+        "logs:DescribeLogGroups": "Find log groups that never expire"
+      }
+    },
+    {
+      "id": "grouping",
+      "title": "Grouping into projects",
+      "actions": {
+        "cloudformation:ListStacks": "List CloudFormation stacks, to group resources by project",
+        "cloudformation:DescribeStacks": "Read a stack's name and creation time",
+        "tag:GetResources": "Read resource tags, to group resources by project"
+      }
+    }
+  ],
+  "never": [
+    "Create, change or delete anything",
+    "Read files in S3 or rows in a database",
+    "See passwords, secret keys or environment variables"
+  ]
+}
