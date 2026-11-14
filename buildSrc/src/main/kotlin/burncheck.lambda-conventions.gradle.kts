@@ -1,0 +1,22 @@
+// For modules that ship as a Lambda function. Adds a `lambdaZip` task that builds the
+// deployment package in the layout the Java runtime expects (classes at the root, dependency
+// jars under lib/) and exposes it to the infra module through the `lambdaZip` configuration.
+plugins { id("burncheck.java-conventions") }
+
+val lambdaZip =
+  tasks.register<Zip>("lambdaZip") {
+    group = "build"
+    description = "Builds the Lambda deployment package for this module."
+    archiveClassifier = "lambda"
+    from(the<SourceSetContainer>()["main"].output)
+    into("lib") { from(configurations.named("runtimeClasspath")) }
+    // Same inputs must give the same bytes, so the CDK asset hash only changes when code does.
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    filePermissions { unix("rw-r--r--") }
+    dirPermissions { unix("rwxr-xr-x") }
+  }
+
+configurations.consumable("lambdaZip") { outgoing.artifact(lambdaZip) }
+
+tasks.named("assemble") { dependsOn(lambdaZip) }
