@@ -371,7 +371,7 @@ Every change goes through tests, security checks and evals in CI, and deploys to
 - **Web:** typecheck, lint, Vitest, Playwright end-to-end tests against the dev stage.
 - **Android:** unit tests, Compose UI tests, signed AAB uploaded to the Play internal track.
 - **AI:** both eval sets run on every change to prompts or extraction code; a drop below target blocks the release.
-- **Deploy:** CDK to AWS through GitHub OIDC (dev on merge to main, prod on a version tag); separate deploy roles per stage.
+- **Deploy:** CDK to AWS through GitHub OIDC, started by hand (`workflow_dispatch`) from `main` only; nothing deploys on merge. Separate deploy roles per stage; the prod trigger is decided in prompt 16.
 
 ### Testing
 

@@ -1,0 +1,75 @@
+name: Deploy dev
+
+# Manual only. Nothing deploys on push, merge or tag.
+#
+# AWS access is through GitHub OIDC: there are no AWS keys in this repo or its settings. The role
+# (infra CicdStack) trusts only this repository's main branch. Do not add a GitHub `environment`
+# to the job: it changes the OIDC subject to `...:environment:<name>` and the role would refuse it.
+#
+# AWS_DEPLOY_ROLE_ARN is a repository variable, not a secret (a role ARN grants nothing by itself).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type deploy-dev to confirm
+        required: true
+        type: string
+
+permissions:
+  id-token: write # request the OIDC token
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: cdk deploy (dev, ap-south-1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CDK_VERSION: "2.1148.1"
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - name: Check branch, confirmation and role
+        working-directory: .
+        env:
+          REF: ${{ github.ref }}
+          CONFIRM: ${{ inputs.confirm }}
+          ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Deploys run from main only (this run is on $REF)."; exit 1
+          fi
+          if [ "$CONFIRM" != "deploy-dev" ]; then
+            echo "::error::Type deploy-dev in the confirm box to deploy."; exit 1
+          fi
+          if [ -z "$ROLE_ARN" ]; then
+            echo "::error::Repository variable AWS_DEPLOY_ROLE_ARN is not set (see docs/NOTES.md)."; exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install the CDK CLI
+        run: npm install --global "aws-cdk@${CDK_VERSION}"
+      - name: Build and test everything first
+        working-directory: .
+        run: ./gradlew build
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: github-deploy-dev-${{ github.run_id }}
+          aws-region: ap-south-1
+      - name: Diff
+        run: cdk diff --all
+      - name: Deploy
+        run: cdk deploy --all --require-approval never

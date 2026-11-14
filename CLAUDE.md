@@ -62,7 +62,7 @@ Folder layout:
 - infra/: CDK stacks in Java, synth and diff only until I approve a deploy
 - api/openapi.yaml: the API contract, changed before the code
 
-Rules (ArchUnit tests are added in prompt 7; until then these are targets, not enforced):
+Rules (enforced by ArchUnit since prompt 7: `LayerRules` in services/common testFixtures, run by each service's `ArchitectureTest`):
 - domain must not depend on application, adapters, or Spring
 - application must not depend on adapters
 - services must not import each other's adapters; they share only services/common or an API contract
@@ -82,13 +82,13 @@ burncheck/
   apps/web/        Next.js app
   apps/android/    later
   services/
-    api/           Spring Boot REST + WebSocket
-    scanner/       scan workers, checks, pricing
-    ai/            Spring AI service
-    notifier/
-    common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS
-  buildSrc/        Gradle convention plugin for all Java modules (built)
-  infra/           CDK (Java)
+    api/           Spring Boot REST + WebSocket (skeleton built: layer packages, Lambda entry points, no routes until prompt 11)
+    scanner/       scan workers, checks, pricing (skeleton built: layer packages, SQS entry point that fails closed until prompt 9)
+    ai/            Spring AI service (skeleton built: layer packages, stub Lambda entry point until prompt 13)
+    notifier/      report diff, FCM, SES (skeleton built: layer packages, stub Lambda entry point until prompt 12)
+    common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS (packages built, empty; ArchUnit layer rules in testFixtures)
+  buildSrc/        Gradle convention plugins: java-conventions for all Java modules, lambda-conventions for Lambda packaging (built)
+  infra/           CDK (Java), built: stacks cicd, ops, data, scan, app for the dev stage in ap-south-1. Nothing deployed.
   templates/       student IAM role CloudFormation template
   .github/workflows/
 ```

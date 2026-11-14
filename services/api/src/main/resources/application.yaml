@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: burncheck-api
+  main:
+    banner-mode: "off"
+  mvc:
+    # RFC 9457 problem+json for framework errors (404, 405, validation).
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      add-mappings: false
+  jackson:
+    deserialization:
+      # CLAUDE.md security rule 6: unknown JSON fields are rejected.
+      fail-on-unknown-properties: true
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    whitelabel:
+      enabled: false
