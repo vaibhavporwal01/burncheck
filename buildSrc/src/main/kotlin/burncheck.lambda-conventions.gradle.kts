@@ -3,13 +3,16 @@
 // jars under lib/) and exposes it to the infra module through the `lambdaZip` configuration.
 plugins { id("burncheck.java-conventions") }
 
+val mainOutput = the<SourceSetContainer>()["main"].output
+val runtimeClasspath = configurations.named("runtimeClasspath")
+
 val lambdaZip =
   tasks.register<Zip>("lambdaZip") {
     group = "build"
     description = "Builds the Lambda deployment package for this module."
     archiveClassifier = "lambda"
-    from(the<SourceSetContainer>()["main"].output)
-    into("lib") { from(configurations.named("runtimeClasspath")) }
+    from(mainOutput)
+    into("lib") { from(runtimeClasspath) }
     // Same inputs must give the same bytes, so the CDK asset hash only changes when code does.
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true

@@ -82,7 +82,7 @@ burncheck/
   apps/web/        Next.js app
   apps/android/    later
   services/
-    api/           Spring Boot REST + WebSocket
+    api/           Spring Boot REST + WebSocket (skeleton built: layer packages, Lambda entry points, no routes until prompt 11)
     scanner/       scan workers, checks, pricing
     ai/            Spring AI service
     notifier/
