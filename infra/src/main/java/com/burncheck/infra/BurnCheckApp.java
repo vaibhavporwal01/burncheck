@@ -1,6 +1,7 @@
 package com.burncheck.infra;
 
 import com.burncheck.infra.stacks.AppStack;
+import com.burncheck.infra.stacks.CicdStack;
 import com.burncheck.infra.stacks.DataStack;
 import com.burncheck.infra.stacks.OpsStack;
 import com.burncheck.infra.stacks.ScanStack;
@@ -15,7 +16,8 @@ import software.amazon.awscdk.Tags;
 public final class BurnCheckApp {
 
   /** The stacks of one stage, so tests can assert on each. */
-  public record Stacks(OpsStack ops, DataStack data, ScanStack scan, AppStack app) {}
+  public record Stacks(
+      CicdStack cicd, OpsStack ops, DataStack data, ScanStack scan, AppStack app) {}
 
   private BurnCheckApp() {}
 
@@ -34,6 +36,12 @@ public final class BurnCheckApp {
     Tags.of(app).add("project", "burncheck");
     Tags.of(app).add("stage", config.stage());
 
+    CicdStack cicd =
+        new CicdStack(
+            app,
+            config.name("cicd"),
+            props(config, "BurnCheck " + config.stage() + ": GitHub OIDC provider and deploy role"),
+            config);
     OpsStack ops =
         new OpsStack(
             app,
@@ -65,7 +73,7 @@ public final class BurnCheckApp {
             props(
                 config, "BurnCheck " + config.stage() + ": HTTP and WebSocket APIs, AI, notifier"),
             config);
-    return new Stacks(ops, data, scan, application);
+    return new Stacks(cicd, ops, data, scan, application);
   }
 
   private static StackProps props(StageConfig config, String description) {
