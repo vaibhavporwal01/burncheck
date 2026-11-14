@@ -10,6 +10,7 @@ constructs = "10.8.1"
 aws-lambda-core = "1.4.1"
 aws-lambda-events = "3.16.1"
 aws-serverless-container = "2.1.7"
+aws-sdk = "2.59.1"
 
 [libraries]
 spotless-gradle-plugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
@@ -23,3 +24,4 @@ constructs = { module = "software.constructs:constructs", version.ref = "constru
 aws-lambda-core = { module = "com.amazonaws:aws-lambda-java-core", version.ref = "aws-lambda-core" }
 aws-lambda-events = { module = "com.amazonaws:aws-lambda-java-events", version.ref = "aws-lambda-events" }
 aws-serverless-container-springboot3 = { module = "com.amazonaws.serverless:aws-serverless-java-container-springboot3", version.ref = "aws-serverless-container" }
+aws-sdk-regions = { module = "software.amazon.awssdk:regions", version.ref = "aws-sdk" }

@@ -1,6 +1,7 @@
 package com.burncheck.common.arch;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,6 +10,8 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Proves the layer rules catch real violations. The service layers start out almost empty, so
@@ -20,12 +23,28 @@ class LayerRulesTest {
   private static final String ALPHA = FIXTURES + ".alpha";
   private static final String BETA = FIXTURES + ".beta";
   private static final String CLEAN = FIXTURES + ".clean";
+  private static final String FRAMEWORKS = FIXTURES + ".frameworks";
 
   private static final JavaClasses CLASSES = new ClassFileImporter().importPackages(FIXTURES);
 
   @Test
   void domainReachingIntoAdaptersFails() {
     assertViolation(LayerRules.domainIsPure(ALPHA), "BadDomain");
+  }
+
+  /** One bad domain class per banned framework; each must be reported by name. */
+  @ParameterizedTest
+  @ValueSource(strings = {"UsesSpring", "UsesAwsSdk", "UsesLambdaRuntime", "UsesJpa"})
+  void domainUsingABannedFrameworkFails(String offendingClass) {
+    assertViolation(LayerRules.domainIsPure(FRAMEWORKS), offendingClass);
+  }
+
+  @Test
+  void domainUsingOnlyTheJdkIsNotReported() {
+    AssertionError error =
+        assertThrows(
+            AssertionError.class, () -> LayerRules.domainIsPure(FRAMEWORKS).check(CLASSES));
+    assertFalse(error.getMessage().contains("UsesNoFramework"), error::getMessage);
   }
 
   @Test
