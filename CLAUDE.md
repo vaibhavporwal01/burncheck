@@ -88,7 +88,7 @@ burncheck/
     notifier/      report diff, FCM, SES (skeleton built: layer packages, stub Lambda entry point until prompt 12)
     common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS (packages built, empty; ArchUnit layer rules in testFixtures)
   buildSrc/        Gradle convention plugins: java-conventions for all Java modules, lambda-conventions for Lambda packaging (built)
-  infra/           CDK (Java)
+  infra/           CDK (Java): stacks ops, data built; scan, app, cicd in progress (prompt 7). Nothing deployed.
   templates/       student IAM role CloudFormation template
   .github/workflows/
 ```
