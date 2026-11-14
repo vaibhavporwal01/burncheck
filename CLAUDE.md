@@ -58,7 +58,7 @@ Folder layout:
 - services/api, services/scanner, services/ai, services/notifier: each has domain/, application/, adapters/, and entry/ packages
 - services/common: domain types, money, errors, the check registry (names, severities, fix text), and security helpers that do not use AWS. Check implementations stay in services/scanner. Each service keeps its own domain/ package as well.
 - buildSrc: Gradle convention plugin for all Java modules
-- templates/: the read-only CloudFormation role template. Its allowlist test is apps/web/lib/policy.test.ts for now and moves to a Gradle test in prompt 8.
+- templates/: the read-only CloudFormation role template. Its allowlist test is `ReadOnlyRoleTemplateTest` in services/common (template = SPEC list, no wildcards, trust policy). apps/web/lib/policy.test.ts keeps the generated web copy in step. See templates/README.md.
 - infra/: CDK stacks in Java, synth and diff only until I approve a deploy
 - api/openapi.yaml: the API contract, changed before the code
 

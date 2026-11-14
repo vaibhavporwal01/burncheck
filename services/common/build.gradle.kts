@@ -17,4 +17,14 @@ dependencies {
   testImplementation("jakarta.persistence:jakarta.persistence-api")
   testImplementation(libs.aws.sdk.regions)
   testImplementation(libs.aws.lambda.core)
+
+  // Test only: parses templates/burncheck-readonly.yaml in ReadOnlyRoleTemplateTest.
+  testImplementation("org.yaml:snakeyaml")
+}
+
+// ReadOnlyRoleTemplateTest reads these two files from outside the module. Declaring them as
+// inputs makes Gradle rerun the test (instead of reusing a cached result) when either changes.
+tasks.named<Test>("test") {
+  inputs.file(rootProject.layout.projectDirectory.file("templates/burncheck-readonly.yaml"))
+  inputs.file(rootProject.layout.projectDirectory.file("docs/SPEC.md"))
 }

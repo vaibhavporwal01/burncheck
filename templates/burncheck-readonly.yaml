@@ -5,7 +5,8 @@ Description: >-
   anything, or read S3 objects or database rows. Delete this stack to revoke access.
 
 # SECURITY (CLAUDE.md rule 1): the action list below must match SPEC "Security baseline"
-# exactly. apps/web/lib/policy.test.ts fails if they differ in either direction.
+# exactly. ReadOnlyRoleTemplateTest (services/common) fails if they differ in either direction,
+# or if the trust policy changes. See templates/README.md.
 # Long-form intrinsics (Fn::Sub) only, so the file parses as plain YAML.
 
 Metadata:
