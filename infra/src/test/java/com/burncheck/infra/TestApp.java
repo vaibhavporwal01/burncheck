@@ -34,7 +34,7 @@ final class TestApp {
 
   static List<Stack> allStacks() {
     BurnCheckApp.Stacks all = stacks();
-    return List.of(all.ops(), all.data());
+    return List.of(all.ops(), all.data(), all.scan());
   }
 
   static Template template(Stack stack) {

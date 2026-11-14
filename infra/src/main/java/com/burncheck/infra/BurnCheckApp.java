@@ -2,6 +2,7 @@ package com.burncheck.infra;
 
 import com.burncheck.infra.stacks.DataStack;
 import com.burncheck.infra.stacks.OpsStack;
+import com.burncheck.infra.stacks.ScanStack;
 import software.amazon.awscdk.App;
 import software.amazon.awscdk.StackProps;
 import software.amazon.awscdk.Tags;
@@ -13,7 +14,7 @@ import software.amazon.awscdk.Tags;
 public final class BurnCheckApp {
 
   /** The stacks of one stage, so tests can assert on each. */
-  public record Stacks(OpsStack ops, DataStack data) {}
+  public record Stacks(OpsStack ops, DataStack data, ScanStack scan) {}
 
   private BurnCheckApp() {}
 
@@ -48,7 +49,15 @@ public final class BurnCheckApp {
                 .terminationProtection(true)
                 .build(),
             config);
-    return new Stacks(ops, data);
+    ScanStack scan =
+        new ScanStack(
+            app,
+            config.name("scan"),
+            props(
+                config, "BurnCheck " + config.stage() + ": scan queue, scanner and kill switches"),
+            config,
+            ops.alertsTopic());
+    return new Stacks(ops, data, scan);
   }
 
   private static StackProps props(StageConfig config, String description) {
