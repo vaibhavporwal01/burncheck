@@ -88,7 +88,7 @@ burncheck/
     notifier/      report diff, FCM, SES (skeleton built: layer packages, stub Lambda entry point until prompt 12)
     common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS (packages built, empty; ArchUnit layer rules in testFixtures)
   buildSrc/        Gradle convention plugins: java-conventions for all Java modules, lambda-conventions for Lambda packaging (built)
-  infra/           CDK (Java), built: stacks cicd, ops, data, scan, app for the dev stage in ap-south-1. Nothing deployed.
+  infra/           CDK (Java), built: stacks cicd, ops, data, dsql, scan, app for the dev stage in ap-south-1. Dev deployed 2026-11-14 except dsql (waiting on AWS Support).
   templates/       student IAM role CloudFormation template
   .github/workflows/
 ```

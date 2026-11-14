@@ -30,6 +30,9 @@ jobs:
     timeout-minutes: 30
     env:
       CDK_VERSION: "2.1148.1"
+      # Explicit list, not --all: burncheck-dev-dsql waits on AWS Support enabling Aurora DSQL in
+      # this account (docs/DECISIONS.md #40). Add it here once it has been deployed by hand.
+      STACKS: burncheck-dev-ops burncheck-dev-data burncheck-dev-scan burncheck-dev-app burncheck-dev-cicd
     defaults:
       run:
         working-directory: infra
@@ -70,6 +73,6 @@ jobs:
           role-session-name: github-deploy-dev-${{ github.run_id }}
           aws-region: ap-south-1
       - name: Diff
-        run: cdk diff --all
+        run: cdk diff $STACKS
       - name: Deploy
-        run: cdk deploy --all --require-approval never
+        run: cdk deploy $STACKS --require-approval never
