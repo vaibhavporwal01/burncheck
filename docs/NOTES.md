@@ -130,4 +130,11 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 - The allowlist test moved to Gradle: `ReadOnlyRoleTemplateTest` in `services/common` (8 tests). Checked by breaking the template six ways (an added write action, a wildcard, a removed action, a dropped ExternalId condition, trusting the whole account, a second resource); each was caught. The web test keeps the two web-copy checks, so the web suite is 156 tests.
 - IAM Access Analyzer: zero findings on the permissions policy and on the trust policy. Steps are in `templates/README.md`.
 - Moved to prompt 11: the auto-connect callback and S3 hosting of the template (DECISIONS #41).
+- **Deployed the dev test link (2026-11-14)** into `burncheck-test-student` only, through a reviewed change set: stack `BurnCheckReadOnly` (`CREATE_COMPLETE`), role `BurnCheckReadOnly-dev-test-student`. Nothing was created in `burncheck-dev`. Checked on the deployed role:
+  - the trust policy has one statement, naming only `burncheck-dev-scanner` with `StringEquals` on the ExternalId
+  - one inline policy with the same 36 actions as the template, no wildcards, no managed policies
+  - Access Analyzer on the deployed policies: zero findings on both
+  - a dev administrator with the correct ExternalId gets `AccessDenied` on `sts:AssumeRole`, so the role does not trust the dev account as a whole
+- Not tested yet: a successful AssumeRole. Only the scanner Lambda's role can do it, and the scanner is a stub until prompt 9. That is prompt 9's first real check.
+- The ExternalId is in `.local/test-student-link.env` (git-ignored, owner's machine only). Prompt 9 needs a decision on where the scanner reads it from on dev before any database exists.
 
