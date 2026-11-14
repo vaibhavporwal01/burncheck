@@ -83,7 +83,7 @@ burncheck/
   apps/android/    later
   services/
     api/           Spring Boot REST + WebSocket (skeleton built: layer packages, Lambda entry points, no routes until prompt 11)
-    scanner/       scan workers, checks, pricing
+    scanner/       scan workers, checks, pricing (skeleton built: layer packages, SQS entry point that fails closed until prompt 9)
     ai/            Spring AI service
     notifier/
     common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS (packages built, empty; ArchUnit layer rules in testFixtures)
