@@ -86,8 +86,8 @@ burncheck/
     scanner/       scan workers, checks, pricing
     ai/            Spring AI service
     notifier/
-    common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS
-  buildSrc/        Gradle convention plugin for all Java modules (built)
+    common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS (packages built, empty; ArchUnit layer rules in testFixtures)
+  buildSrc/        Gradle convention plugins: java-conventions for all Java modules, lambda-conventions for Lambda packaging (built)
   infra/           CDK (Java)
   templates/       student IAM role CloudFormation template
   .github/workflows/
