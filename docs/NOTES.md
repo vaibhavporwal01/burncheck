@@ -79,11 +79,12 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 - `.github/workflows/deploy-dev.yml` is manual only and uses GitHub OIDC. There are no AWS secrets in GitHub.
 - Changed SPEC "CI/CD": deploys are started by hand, not on merge to main (DECISIONS #34).
 
+- Node is pinned to 24.22.3 (LTS) in `.nvmrc` and `.node-version`, and CI reads `.nvmrc`. CDK's jsii runtime is tested with Node 22 and 24, not 26, and warns on 26. Run `fnm use` (or `nvm use`) in the repo before `cdk` or `./gradlew build`. The two files must hold the same version.
+
 ### Not verified until a first deploy
 
 - `AWS::Budgets::Budget` shows as `NON_PROVISIONABLE` in the ap-south-1 type registry. It is expected to deploy anyway. If it does not, keep the console budget from GETTING_STARTED and remove it from `OpsStack`.
 - SnapStart on arm64 for Java 21 in ap-south-1. If the deploy rejects it, switch `ServiceFunction` to x86_64.
-- jsii warns that Node 26 is newer than the versions it is tested with. Synth and the tests pass; the Gradle tasks silence the warning.
 
 ### First deploy (for the owner to run, not done)
 

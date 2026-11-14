@@ -6,7 +6,7 @@ The source of truth is `CLAUDE.md` and `docs/`: [SPEC](docs/SPEC.md), [DESIGN](d
 
 ## Prerequisites
 
-Java 21, Node 24+ (see `.node-version`), pnpm (version pinned in `package.json`) and Docker. Check them with:
+Java 21, Node 24 LTS (the exact version is in `.nvmrc`; `.node-version` holds the same value for fnm), pnpm (version pinned in `package.json`) and Docker. Check them with:
 
 ```bash
 bash scripts/doctor.sh

@@ -33,18 +33,12 @@ val lambdaAssetsDir =
 
 application { mainClass = "com.burncheck.infra.BurnCheckApp" }
 
-// jsii (the bridge CDK's Java bindings use) warns on every run that Node 26 is newer than the
-// versions it is tested with. Synth and the tests pass on it; the warning is only noise.
-val jsiiQuiet = "JSII_SILENCE_WARNING_UNTESTED_NODE_VERSION"
-
 tasks.named<JavaExec>("run") {
   dependsOn(stageLambdaZips)
-  environment(jsiiQuiet, "true")
   systemProperty("burncheck.lambdaAssets", lambdaAssetsDir)
 }
 
 tasks.withType<Test>().configureEach {
   dependsOn(stageLambdaZips)
-  environment(jsiiQuiet, "true")
   systemProperty("burncheck.lambdaAssets", lambdaAssetsDir)
 }
