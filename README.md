@@ -18,9 +18,9 @@ Gradle comes through the wrapper (`./gradlew`), so you don't need to install it.
 
 ```
 apps/web/        Next.js app (App Router, TypeScript strict, Tailwind)
-services/        Gradle modules: common, api, scanner, ai, notifier (empty for now)
-infra/           AWS CDK app in Java (empty for now)
-buildSrc/        shared Gradle conventions (Java 21, Spotless)
+services/        Gradle modules: common, api, scanner, ai, notifier (skeletons: layer packages and Lambda entry points)
+infra/           AWS CDK app in Java (dev stage, ap-south-1; not deployed)
+buildSrc/        shared Gradle conventions (Java 21, Spotless, Lambda packaging)
 docs/            spec, design system, build prompts, decisions, ADRs
 brand/           logo and icons (source of truth)
 scripts/         dev setup helpers
@@ -47,14 +47,20 @@ The same scripts run from the root (`pnpm dev`, `pnpm lint`, and so on).
 ```bash
 ./gradlew build                  # compile, test, spotlessCheck
 ./gradlew spotlessApply          # format Java and Gradle Kotlin scripts
-./gradlew :services:api:bootRun  # after prompt 7
+./gradlew :services:api:bootRun  # API on http://localhost:8080 (no routes until prompt 11, so every path is a 404 problem response)
 ```
 
-## Infra (after prompt 7)
+## Infra
+
+Needs the CDK CLI (`npm i -g aws-cdk`) and AWS credentials for the dev account. Both commands are read-only.
 
 ```bash
-cd infra && cdk synth && cdk diff   # never cdk deploy without an explicit go
+cd infra
+cdk synth --profile burncheck-dev         # builds the Lambda packages, writes templates to cdk.out/
+cdk diff --all --profile burncheck-dev    # what a deploy would change
 ```
+
+Never run `cdk deploy` or `cdk bootstrap` without an explicit go. Stacks (all `burncheck-dev-*`): `cicd` (GitHub OIDC deploy role), `ops` (budget, alerts topic), `data` (Aurora DSQL, DynamoDB), `scan` (queue, scanner, kill switches), `app` (HTTP and WebSocket APIs, AI, notifier). See ADR 0003.
 
 ## CI
 
@@ -63,4 +69,4 @@ cd infra && cdk synth && cdk diff   # never cdk deploy without an explicit go
 - **web:** `pnpm lint`, `pnpm typecheck`, `pnpm test`
 - **gradle:** `./gradlew build`
 
-There are no AWS credentials in CI yet. Deploys will use GitHub OIDC (prompt 7).
+There are no AWS keys in CI. `.github/workflows/deploy-dev.yml` deploys the dev stage through GitHub OIDC; it only runs when started by hand from `main`.

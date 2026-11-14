@@ -9,9 +9,9 @@ Status of the 20 loopholes in SPEC "Security review: loopholes and fixes" (the f
 | 3 | SSRF in the tutorial fetcher | Open | |
 | 4 | Spoofed auto-connect callbacks | Open | |
 | 5 | Phishing a victim into deploying an attacker's link | In progress (web) | Template puts the BurnCheck user email in the role description (`templates/burncheck-readonly.yaml`); Connect shows the email on the waiting card and the connected account alias plus masked id before the first scan (`connect-screen.test.tsx`). Server-side alias check: prompt 8. |
-| 6 | Overbroad GitHub OIDC trust | Open | |
+| 6 | Overbroad GitHub OIDC trust | In progress (dev done) | `infra` `CicdStack`: trust is `StringEquals` on `aud = sts.amazonaws.com` and `sub = repo:vaibhavporwal01/burncheck:ref:refs/heads/main`, and the role can only assume the three CDK bootstrap roles. `CicdStackTest` pins the exact condition and fails on any wildcard. Not deployed yet. Still open: the separate prod role (prompt 16). |
 | 7 | XSS on the website | Open (partial) | Nonce-based CSP with `strict-dynamic`, no `unsafe-inline` scripts, `frame-ancestors 'none'` (ADR 0002; `lib/security/csp.test.ts`, `e2e/security.spec.ts` checks headers and zero violations on main routes). AWS strings render as React text only. Still open: AI answer sanitisation (prompt 13). |
-| 8 | Role name collision | Open | |
+| 8 | Role name collision | In progress | Template names the role `BurnCheckReadOnly-<LinkSuffix>`; the scanner role may assume only `arn:aws:iam::*:role/BurnCheckReadOnly-*` (`ScanStackTest.theOnlyStsPermissionIsAssumeRoleOnStudentReadOnlyRoles`). Still open: the account-ID index (prompt 11). |
 | 9 | Leaderboard gaming | Deferred (Events are v2) | |
 | 10 | Denial of wallet on AI | Open | |
 | 11 | Orphaned links | Open | |

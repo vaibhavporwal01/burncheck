@@ -67,3 +67,42 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 - Google sign-in on localhost verified end to end (2026-11-14): sign-in works, the App Check token is attached to the `accounts:lookup` request, and there are no CSP errors.
 - Brave shows "requestStorageAccess: Permission denied" from the reCAPTCHA iframe. It is harmless (Brave blocks third-party storage). Use Chrome for clean testing.
 - Open: Figma frames still to update by hand: 29:2012 / 29:2500 manual steps, plus the earlier runway and permission-count nodes.
+
+## Prompt 7: Backend skeleton and infra
+
+- Region is `ap-south-1` (DECISIONS #31). Both checks passed on 2026-11-14: DSQL answers `list-clusters`, and Bedrock lists `apac.amazon.nova-lite-v1:0`.
+- Built the five Gradle modules. Each service has `domain/`, `application/`, `adapters/` and `entry/` packages under `com.burncheck.<service>`. ArchUnit layer rules are shared from `services/common` testFixtures and run in every service, with a self-test that proves each rule fails on bad code (ADR 0003).
+- `services/api` is a Spring Boot 3.5 app with two Lambda entry points (HTTP API v2 and WebSocket). It has no routes yet, so every path returns a 404 problem response. Scanner, ai and notifier have plain Lambda handlers that fail closed or return `not_implemented`.
+- Built the CDK app in `infra/` with five stacks for dev: `cicd`, `ops`, `data`, `scan`, `app`. 33 CDK assertion tests cover the security-critical properties. `cdk synth` and `cdk diff` both run clean; the diff shows all five stacks as new. **Nothing is deployed and the account is not bootstrapped.**
+- **Scanner role ARN is stage-specific:** `arn:aws:iam::<dev account id>:role/burncheck-dev-scanner`. The prompt 8 trust policy (and `Link.scannerRoleArn` from the API) must name this dev ARN. Prod gets its own role and ARN later, so dev links will not carry over to prod (DECISIONS #32).
+- Scanner concurrency is capped at 2 by `maxConcurrency` on the SQS event source, with no reserved concurrency anywhere (DECISIONS #33).
+- `.github/workflows/deploy-dev.yml` is manual only and uses GitHub OIDC. There are no AWS secrets in GitHub.
+- Changed SPEC "CI/CD": deploys are started by hand, not on merge to main (DECISIONS #34).
+
+### Not verified until a first deploy
+
+- `AWS::Budgets::Budget` shows as `NON_PROVISIONABLE` in the ap-south-1 type registry. It is expected to deploy anyway. If it does not, keep the console budget from GETTING_STARTED and remove it from `OpsStack`.
+- SnapStart on arm64 for Java 21 in ap-south-1. If the deploy rejects it, switch `ServiceFunction` to x86_64.
+- jsii warns that Node 26 is newer than the versions it is tested with. Synth and the tests pass; the Gradle tasks silence the warning.
+
+### First deploy (for the owner to run, not done)
+
+1. `cd infra && cdk bootstrap --profile burncheck-dev`. The default bootstrap gives CloudFormation's execution role `AdministratorAccess`; decide whether to narrow it with `--cloudformation-execution-policies` first.
+2. Create the two secrets (values never go in the repo or the shell history; `file://` reads from a local file you delete afterwards):
+   ```bash
+   aws ssm put-parameter --profile burncheck-dev --region ap-south-1 --type SecureString \
+     --name /burncheck/dev/groq/api-key --value file://groq-key.txt
+   aws ssm put-parameter --profile burncheck-dev --region ap-south-1 --type SecureString \
+     --name /burncheck/dev/firebase/service-account --value file://firebase-service-account.json
+   ```
+3. `cdk deploy --all --profile burncheck-dev` once from your machine. This creates the OIDC deploy role.
+4. Copy the `DeployRoleArn` output into a repository variable: `gh variable set AWS_DEPLOY_ROLE_ARN --body <arn>`. After that, Actions › Deploy dev › Run workflow works from `main`.
+5. Subscribe your email to the alerts topic: `aws sns subscribe --topic-arn <burncheck-dev-alerts arn> --protocol email --notification-endpoint <you>`, then confirm the email.
+
+Loopholes 1 to 7 are still open, so do not point a public web app at this API (CLAUDE.md rule 10).
+
+### Kill switches
+
+- **Soft:** `aws ssm put-parameter --name /burncheck/dev/kill-switch/scanner --value on --overwrite`. Set it back to `off` to resume. The scanner starts honouring it in prompt 9.
+- **Hard:** attach the managed policy `burncheck-dev-scanner-hard-deny` to the role `burncheck-dev-scanner` by hand. CDK creates the policy and never attaches it. The full runbook is prompt 16.
+
