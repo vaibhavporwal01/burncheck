@@ -81,26 +81,43 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 
 - Node is pinned to 24.22.3 (LTS) in `.nvmrc` and `.node-version`, and CI reads `.nvmrc`. CDK's jsii runtime is tested with Node 22 and 24, not 26, and warns on 26. Run `fnm use` (or `nvm use`) in the repo before `cdk` or `./gradlew build`. The two files must hold the same version.
 
-### Not verified until a first deploy
+### First dev deploy (2026-11-14)
 
-- `AWS::Budgets::Budget` shows as `NON_PROVISIONABLE` in the ap-south-1 type registry. It is expected to deploy anyway. If it does not, keep the console budget from GETTING_STARTED and remove it from `OpsStack`.
-- SnapStart on arm64 for Java 21 in ap-south-1. If the deploy rejects it, switch `ServiceFunction` to x86_64.
+Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deploy`, one stack at a time, each after a reviewed `cdk diff`. Every `cdk` command ran on Node 24.22.3 (`fnm exec --using=24.22.3`).
 
-### First deploy (for the owner to run, not done)
+| Stack | Status | Notes |
+|---|---|---|
+| `CDKToolkit` | `CREATE_COMPLETE` | `cdk bootstrap` with the default `AdministratorAccess` execution policy (DECISIONS #39), termination protection on, bootstrap version 33 |
+| `burncheck-dev-ops` | `CREATE_COMPLETE` | Budget `burncheck-dev-monthly`: $50, credits excluded, alerts at 50/80/100%. Alerts topic `burncheck-dev-alerts` |
+| `burncheck-dev-data` | `CREATE_COMPLETE` | 3 DynamoDB tables, on-demand, TTL enabled. Termination protection on |
+| `burncheck-dev-dsql` | **not deployed** | Waiting on AWS Support (below) |
+| `burncheck-dev-scan` | `CREATE_COMPLETE` | Queue, DLQ, alarm (`OK`), scanner Lambda, soft kill switch `off`, hard-deny policy attached to nothing |
+| `burncheck-dev-app` | `CREATE_COMPLETE` | API, WebSocket, AI and notifier Lambdas; HTTP and WebSocket APIs |
+| `burncheck-dev-cicd` | `CREATE_COMPLETE` | GitHub OIDC provider and `burncheck-dev-github-deploy` (exact `aud` and `sub` for `main`, no managed policies) |
 
-1. `cd infra && cdk bootstrap --profile burncheck-dev`. The default bootstrap gives CloudFormation's execution role `AdministratorAccess`; decide whether to narrow it with `--cloudformation-execution-policies` first.
-2. Create the two secrets (values never go in the repo or the shell history; `file://` reads from a local file you delete afterwards):
+**What the first deploy proved**
+- `AWS::Budgets::Budget` deploys in ap-south-1 even though the type registry reports it as `NON_PROVISIONABLE`.
+- SnapStart works on arm64 for Java 21 in ap-south-1. All four app functions and the scanner have `OptimizationStatus: On` on their `live` alias.
+- API cold start, measured from the API Lambda's logs: the snapshot init runs at publish time (5.1 to 5.6 s, off the request path), and the first request restores in **0.50 s** and is handled in 0.32 s. Warm requests take 3 to 5 ms, and memory use is 186 MB of 1024 MB. End to end from a laptop in India: 1.10 s cold, 0.14 to 0.18 s warm.
+- `GET /v1/<anything>` returns 404 with `application/problem+json`. Paths outside `/v1` get API Gateway's own 404 and never reach Lambda. WebSocket `$connect` returns 401.
+- The dev APIs are public but expose nothing. This is a known exception to rule 10 until prompts 11 and 12 (SECURITY.md, "Other tracked items"). **Do not point any web build at them.**
+
+**Fixes made during the deploy**
+- **Aurora DSQL is blocked in this account.** The first `burncheck-dev-data` deploy failed with "Aurora DSQL can't create the cluster. Contact AWS Support for more details" (request ID `baf4be6d-db49-4462-9b2c-71d10666a48c`). It was not a quota or a permissions error. The stack rolled back cleanly (no cluster and no tables were left) and was deleted after turning termination protection off. The cluster moved to its own stack, `burncheck-dev-dsql`, so the tables could deploy (DECISIONS #40). The owner has opened, or will open, an AWS Support case. Deploy `burncheck-dev-dsql` only after Support enables DSQL.
+- **`cdk deploy --require-approval broadening` needs an interactive terminal** to ask for confirmation. Claude Code's shell has none, so it aborts before creating anything. Each stack was deployed with `--require-approval never` only after the owner approved its diff, and with `--exclusively` so dependency stacks were not touched.
+- **The deploy workflow no longer uses `--all`**, which would try to create the blocked DSQL stack. `deploy-dev.yml` now deploys an explicit stack list. Add `burncheck-dev-dsql` to it once Support replies.
+
+**Still to do (owner)**
+1. Set the GitHub variable (not a secret): `gh variable set AWS_DEPLOY_ROLE_ARN --body arn:aws:iam::<dev account id>:role/burncheck-dev-github-deploy`. Then Actions › Deploy dev › Run workflow works from `main`.
+2. Subscribe to alerts: `aws sns subscribe --profile burncheck-dev --region ap-south-1 --topic-arn arn:aws:sns:ap-south-1:<dev account id>:burncheck-dev-alerts --protocol email --notification-endpoint <your email>`, then confirm the email.
+3. Create the two SecureString secrets before prompts 12 and 13 (values never in the repo or shell history; `file://` reads a local file you delete afterwards):
    ```bash
    aws ssm put-parameter --profile burncheck-dev --region ap-south-1 --type SecureString \
      --name /burncheck/dev/groq/api-key --value file://groq-key.txt
    aws ssm put-parameter --profile burncheck-dev --region ap-south-1 --type SecureString \
      --name /burncheck/dev/firebase/service-account --value file://firebase-service-account.json
    ```
-3. `cdk deploy --all --profile burncheck-dev` once from your machine. This creates the OIDC deploy role.
-4. Copy the `DeployRoleArn` output into a repository variable: `gh variable set AWS_DEPLOY_ROLE_ARN --body <arn>`. After that, Actions › Deploy dev › Run workflow works from `main`.
-5. Subscribe your email to the alerts topic: `aws sns subscribe --topic-arn <burncheck-dev-alerts arn> --protocol email --notification-endpoint <you>`, then confirm the email.
-
-Loopholes 1 to 7 are still open, so do not point a public web app at this API (CLAUDE.md rule 10).
+4. When AWS Support enables DSQL: `cdk diff burncheck-dev-dsql`, then deploy it, then add it to the stack list in `deploy-dev.yml`.
 
 ### Kill switches
 

@@ -24,3 +24,13 @@ Status of the 20 loopholes in SPEC "Security review: loopholes and fixes" (the f
 | 18 | App Check debug token in a release build | In progress (web done) | Web: debug token only when `NODE_ENV=development` and `NEXT_PUBLIC_APPCHECK_DEBUG=true` (`lib/firebase/client.ts`); CI `check:release` fails if the production bundle assigns `FIREBASE_APPCHECK_DEBUG_TOKEN`. Android: later. |
 | 19 | Personal data in AI prompts | Open | |
 | 20 | Play account deletion rule | Open | |
+
+## Other tracked items
+
+Not part of the 20 SPEC loopholes, but must be resolved before the stage they name.
+
+| Item | Status | Evidence |
+|---|---|---|
+| CDK bootstrap execution role is `AdministratorAccess` | Accepted for dev; **open for prod** | Dev bootstrapped 2026-11-14 with the default policy (DECISIONS #39). Prod must pass a narrower `--cloudformation-execution-policies` to `cdk bootstrap` before its first deploy (prompt 16). |
+| Dev HTTP and WebSocket APIs are public before loopholes 1 to 7 are closed (CLAUDE.md rule 10) | Known exception until prompts 11 and 12 | Deployed 2026-11-14 in `burncheck-dev-app`. They expose no data and no functionality: the HTTP API answers every `/v1/*` path with a 404 problem response (no routes until prompt 11), WebSocket `$connect` returns 401 (`WebSocketHandler`, `WebSocketHandlerTest`), and both stages are throttled to 20 rps with a burst of 40. Firebase auth and App Check arrive in prompt 11 (HTTP) and prompt 12 (WebSocket). **No web build may point at these URLs until then.** |
+

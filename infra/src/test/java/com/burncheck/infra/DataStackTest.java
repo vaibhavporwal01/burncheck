@@ -13,10 +13,8 @@ class DataStackTest {
   private final Template template = TestApp.template(TestApp.stacks().data());
 
   @Test
-  void dsqlClusterIsProtectedFromDeletion() {
-    template.hasResourceProperties("AWS::DSQL::Cluster", Map.of("DeletionProtectionEnabled", true));
-    template.hasResource(
-        "AWS::DSQL::Cluster", Map.of("DeletionPolicy", "Retain", "UpdateReplacePolicy", "Retain"));
+  void dsqlIsNotInThisStack() {
+    template.resourceCountIs("AWS::DSQL::Cluster", 0);
   }
 
   @Test
