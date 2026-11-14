@@ -106,4 +106,4 @@ Open the folder in IntelliJ, open its terminal, and run `claude`. Then:
 | Final product name and domain | Prompt 16 (prod) |
 | Privacy policy and terms text | Prompt 16 |
 | Play Console account ($25 one-time) | Android release, after prompt 17 |
-| BurnCheck's real AWS account ID in the setup guide (the designs use 111122223333 as a placeholder) | Prompt 8 |
+| BurnCheck's real AWS account ID in the setup guide (the designs use 111122223333 as a placeholder). It reaches the UI through `Link.scannerRoleArn` from the API | Prompt 11 |

@@ -36,7 +36,7 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 20. **Runway colour:** follows SPEC "States to design": blue when fine, amber under 14 days, red under 7. Figma frames are updated to match.
 21. **Re-check** (`POST /findings/{id}/recheck`) is synchronous and requires an `Idempotency-Key`.
 22. **No un-snooze** endpoint in v1.
-23. **Auto-connect callback:** the CloudFormation template generates the `Idempotency-Key` for `POST /links/callback` (prompt 8).
+23. **Auto-connect callback:** the CloudFormation template generates the `Idempotency-Key` for `POST /links/callback` (prompt 11; moved from prompt 8, see #41).
 24. **Export report** on Home is a CSV of open findings (formula-escaped, money as decimal USD from integer cents).
 25. **Per-screen commits** stay as they are for review.
 26. **Permission count:** the number comes from `templates/burncheck-readonly.yaml` (36 actions per SPEC). Figma copy says 36 to match SPEC. The web UI reads the count from the template at build time (`pnpm gen:policy`); the template was pulled forward into prompt 6, see #28.
@@ -63,4 +63,10 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 
 39. **CDK bootstrap execution role:** dev (`burncheck-dev`, ap-south-1) was bootstrapped with the default CloudFormation execution policy, `AdministratorAccess`, on `cdk-hnb659fds-cfn-exec-role`. Reason: our stacks create IAM roles and policies, so any working execution policy is close to admin anyway, and only this account's principals (and in CI only the `main`-branch deploy role) can reach it. **Prod must be bootstrapped with a narrower `--cloudformation-execution-policies` before its first deploy** (prompt 16). The bootstrap stack has termination protection on.
 40. **Aurora DSQL is blocked in the dev account, and the cluster has its own stack.** The first deploy of `burncheck-dev-data` failed on 2026-11-14: AWS returned "Aurora DSQL can't create the cluster. Contact AWS Support for more details" (request ID `baf4be6d-db49-4462-9b2c-71d10666a48c`). It was not a quota (single-Region limit 20, 0 clusters) or a permissions error. The cluster moved to a new stack, `burncheck-dev-dsql` (termination protection on, cluster retained on delete), so the three DynamoDB tables in `burncheck-dev-data` can deploy now. The DSQL stack is not deployed until AWS Support enables cluster creation. Nothing depends on DSQL until prompt 11.
+
+## 2026-11-14: prompt 8 (student role template)
+
+41. **The auto-connect callback and S3 template hosting move from prompt 8 to prompt 11.** Both depend on API endpoints that do not exist yet (`POST /links/callback` receives the callback; `POST /links` builds the quick-create URL that needs a hosted template). Building them with those endpoints lets them be tested end to end. Until then the template creates one IAM role and nothing else, and no new resources are added to `burncheck-dev`. The server-side parts of loopholes 5, 15 and 16 move with them.
+42. **The allowlist test lives in Gradle.** `ReadOnlyRoleTemplateTest` in `services/common` pins the template to the SPEC list and pins the trust policy. `apps/web/lib/policy.test.ts` keeps only the web-copy checks (generated JSON and explanations).
+43. **Dev test link.** One real role exists for scanner testing: stack `BurnCheckReadOnly` in the `burncheck-test-student` account (never `burncheck-dev`), role `BurnCheckReadOnly-dev-test-student`, trusting `burncheck-dev-scanner` with an ExternalId. The email parameter is the placeholder `dev-test@burncheck.invalid`. The ExternalId is kept in `.local/test-student-link.env` on the owner's machine (git-ignored), not in SSM and not in the repo. Details in `templates/README.md`.
 

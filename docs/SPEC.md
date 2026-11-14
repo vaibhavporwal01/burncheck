@@ -417,7 +417,7 @@ These must be done before the Jan 18 web launch; they cover legal pages, verifie
 
 - [ ] Terms of service page, linked from sign-in and the footer.
 - [ ] Disclaimer on every cost figure: estimates from public prices, not a bill and not financial advice.
-- [ ] IAM Access Analyzer policy validation on the student role template, with zero security warnings.
+- [ ] IAM Access Analyzer policy validation on the student role template, with zero security warnings. (Run on 2026-11-14 with zero findings; steps in `templates/README.md`. Run again on the final template before launch, then tick this.)
 - [ ] OWASP ZAP baseline scan on the website, with no high or medium alerts open.
 - [ ] Dependency scan clean in CI for backend, web and Android.
 - [ ] Daily backups for the Aurora DSQL cluster, plus one tested restore into a scratch cluster.

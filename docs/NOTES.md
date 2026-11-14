@@ -7,7 +7,7 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 - Built `api/openapi.yaml` (OpenAPI 3.1, linted with Redocly in CI). It uses problem+json, UUID ids, cursor pages, integer cents and `additionalProperties: false`. Added `gen:api` (openapi-typescript), which writes `apps/web/lib/api/schema.d.ts`, a typed `openapi-fetch` client, and a CI check that fails if the generated types drift.
 - Additions not in the SPEC API table: `GET/DELETE /me` for "auth/session" (GET creates the user record on first call); `/plans` for "Save as plan"; `PATCH /act-now/{id}/steps/{stepId}` so ticked steps sync to Android; `GET /ai/conversations/{id}` so Quick Ask and the full Ask page can share a conversation; `/admin/overview|users|wrong-reports` (non-admins get 404).
 - Assumptions to confirm: recheck is synchronous and, like teardown and the callback, requires an Idempotency-Key (treated as a scan trigger or webhook). Chat requires `linkId`, and `context: null` means the user removed the chip. There is no un-snooze endpoint. `DELETE /links/{id}` returns 204, and the response for "role still exists" is unspecified.
-- Open: the stack's auto-connect callback must send an Idempotency-Key, so the template's custom resource has to generate one (prompt 8).
+- Open: the stack's auto-connect callback must send an Idempotency-Key, so the template's custom resource has to generate one (prompt 11; moved from prompt 8, DECISIONS #41).
 
 ## Prompt 2: Tokens, theme, base components
 
@@ -123,4 +123,11 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 
 - **Soft:** `aws ssm put-parameter --name /burncheck/dev/kill-switch/scanner --value on --overwrite`. Set it back to `off` to resume. The scanner starts honouring it in prompt 9.
 - **Hard:** attach the managed policy `burncheck-dev-scanner-hard-deny` to the role `burncheck-dev-scanner` by hand. CDK creates the policy and never attaches it. The full runbook is prompt 16.
+
+## Prompt 8: Student role template
+
+- The template, generated policy JSON and web allowlist test already existed (pulled forward in prompt 6). The template's permissions, trust policy and parameters did not change in this prompt; only its header comment did, so its SHA-256 changed and `readonly-policy.json` was regenerated.
+- The allowlist test moved to Gradle: `ReadOnlyRoleTemplateTest` in `services/common` (8 tests). Checked by breaking the template six ways (an added write action, a wildcard, a removed action, a dropped ExternalId condition, trusting the whole account, a second resource); each was caught. The web test keeps the two web-copy checks, so the web suite is 156 tests.
+- IAM Access Analyzer: zero findings on the permissions policy and on the trust policy. Steps are in `templates/README.md`.
+- Moved to prompt 11: the auto-connect callback and S3 hosting of the template (DECISIONS #41).
 
