@@ -36,7 +36,7 @@ class CicdStackTest {
                 ISSUER + ":aud",
                 "sts.amazonaws.com",
                 ISSUER + ":sub",
-                "repo:vaibhavporwal01/burncheck:ref:refs/heads/main")),
+                "repo:vaibhavporwal01@175123863/burncheck@1456253166:ref:refs/heads/main")),
         statement.get("Condition"));
   }
 

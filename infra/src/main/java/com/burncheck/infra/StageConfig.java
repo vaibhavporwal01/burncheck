@@ -27,6 +27,15 @@ public record StageConfig(
   public static final String REGION = "ap-south-1";
   public static final String GITHUB_REPO = "vaibhavporwal01/burncheck";
 
+  /**
+   * GitHub's immutable OIDC subject prefix for {@link #GITHUB_REPO}: owner and repo with their
+   * numeric ids, so a re-created repo or account with the same name cannot match. The repo has
+   * {@code use_immutable_subject: true}; check with {@code gh api
+   * repos/vaibhavporwal01/burncheck/actions/oidc/customization/sub} (DECISIONS #45).
+   */
+  public static final String GITHUB_SUBJECT_PREFIX =
+      "repo:vaibhavporwal01@175123863/burncheck@1456253166";
+
   public static StageConfig dev(String account) {
     return new StageConfig("dev", account, REGION, GITHUB_REPO, 50, "http://localhost:3000", 2);
   }
