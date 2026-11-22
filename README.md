@@ -60,7 +60,7 @@ cdk synth --profile burncheck-dev         # builds the Lambda packages, writes t
 cdk diff --all --profile burncheck-dev    # what a deploy would change
 ```
 
-Never run `cdk deploy` or `cdk bootstrap` without an explicit go. Stacks (all `burncheck-dev-*`): `cicd` (GitHub OIDC deploy role), `ops` (budget, alerts topic), `data` (DynamoDB tables), `dsql` (Aurora DSQL cluster; not deployed yet, see docs/NOTES.md), `scan` (queue, scanner, kill switches), `app` (HTTP and WebSocket APIs, AI, notifier). See ADR 0003.
+Never run `cdk deploy` or `cdk bootstrap` without an explicit go. Stacks (all `burncheck-dev-*`): `cicd` (GitHub OIDC deploy role), `ops` (budget, alerts topic), `data` (all DynamoDB tables, the only database; ADR 0004), `scan` (queue, scanner, kill switches), `app` (HTTP and WebSocket APIs, AI, notifier). See ADR 0003.
 
 ## CI
 

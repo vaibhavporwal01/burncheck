@@ -64,7 +64,7 @@ You need two accounts. Organizations shares your credits across both.
    aws sts get-caller-identity --profile burncheck-dev
    cd infra && cdk bootstrap --profile burncheck-dev   # infra/ exists since prompt 7; read docs/NOTES.md "First deploy" before running
    ```
-7. **Region:** `ap-south-1` (Mumbai). Prompt 7 confirmed Aurora DSQL and Bedrock Nova Lite (`apac.amazon.nova-lite-v1:0`) there; see DECISIONS #31. Use it everywhere.
+7. **Region:** `ap-south-1` (Mumbai). Prompt 7 confirmed Bedrock Nova Lite (`apac.amazon.nova-lite-v1:0`) there; see DECISIONS #31. Use it everywhere.
 
 ## 4. Other accounts and keys (20 min)
 

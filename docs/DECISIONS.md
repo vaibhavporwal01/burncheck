@@ -20,7 +20,7 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 14. **Secrets:** SSM Parameter Store SecureString only.
 15. **Idempotency:** the client sends an `Idempotency-Key` (UUID per click); the server also dedupes scan triggers per link within 5 minutes.
 16. **Docs:** keep `docs/adr/` and `docs/SECURITY.md` (loophole tracker); no ARCHITECTURE.md, since the SPEC covers it.
-17. **DB tests:** Testcontainers Postgres for speed, avoiding what DSQL lacks (FKs, sequences, triggers, temp tables, JSONB indexes), plus a nightly CI job against a real dev DSQL cluster.
+17. ~~**DB tests:** Testcontainers Postgres plus a nightly job against dev DSQL.~~ Superseded by #44: Testcontainers DynamoDB Local.
 
 ## 2026-11-13: Grounded answers (RAG)
 
@@ -50,19 +50,19 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 
 ## 2026-11-14: prompt 7 (backend skeleton and infra)
 
-31. **Region: `ap-south-1` (Mumbai)** for everything. Checked with read-only calls on 2026-11-14: `aws dsql list-clusters` works there, and `aws bedrock list-inference-profiles` lists `apac.amazon.nova-lite-v1:0`. Nova Lite is reached through that `apac.` cross-region inference profile, so a fallback AI call may be processed in another APAC region. Prompt 13 must grant Bedrock on the profile and its member regions, and prompt 16's privacy policy must say so.
+31. **Region: `ap-south-1` (Mumbai)** for everything. Checked with read-only calls on 2026-11-14 (DSQL was also checked, then dropped by #44): `aws bedrock list-inference-profiles` lists `apac.amazon.nova-lite-v1:0`. Nova Lite is reached through that `apac.` cross-region inference profile, so a fallback AI call may be processed in another APAC region. Prompt 13 must grant Bedrock on the profile and its member regions, and prompt 16's privacy policy must say so.
 32. **Scanner role ARN is stage-specific.** The dev role is `burncheck-dev-scanner` (the scanner Lambda's execution role, fixed name). The prompt 8 trust policy and `Link.scannerRoleArn` must name the dev ARN while we run on dev. Prod gets its own role and ARN later (prompt 16), so a link made against dev cannot be assumed by prod. Never rename the role: every student trust policy names it exactly.
 33. **Scanner concurrency:** capped at 2 with `maxConcurrency` on the SQS event source. No reserved concurrency on any function, because a new account may have only 10 concurrent executions in total.
 34. **Deploys are manual only.** `.github/workflows/deploy-dev.yml` runs on `workflow_dispatch`, from `main`, with a typed confirmation. This replaces SPEC's earlier "dev on merge to main". The deploy role ARN is a repository variable (`AWS_DEPLOY_ROLE_ARN`), not a secret. The job has no GitHub `environment`, because that would change the OIDC subject away from `ref:refs/heads/main`.
 35. **Secrets are created by hand, not by CDK.** CloudFormation cannot create SecureString parameters. CDK fixes the names (`/burncheck/<stage>/groq/api-key`, `/burncheck/<stage>/firebase/service-account`) and grants one Lambda `ssm:GetParameter` on each exact name. Lambdas read them at runtime, never through environment variables.
 36. **Soft kill switch values:** `/burncheck/<stage>/kill-switch/scanner` is `off` when scans are allowed. The scanner (prompt 9) must stop on any other value and when the read fails.
-37. **IAM grants arrive with the code that uses them.** Prompt 7 grants only logs, the SQS consume, the kill switch read, the STS scope and the two secret reads. DSQL connect, DynamoDB access and Bedrock invoke are added in prompts 9, 11 and 13.
+37. **IAM grants arrive with the code that uses them.** Prompt 7 grants only logs, the SQS consume, the kill switch read, the STS scope and the two secret reads. DynamoDB access and Bedrock invoke are added in prompts 9, 11 and 13, as explicit actions on named tables (#44, ADR 0004).
 38. **Java base package `com.burncheck`**, with `com.burncheck.<service>.{domain,application,adapters,entry}`. No HTTP routes exist until prompt 11 (the contract has no health path), and the skeleton handlers fail closed (ADR 0003).
 
 ## 2026-11-14: first dev deploy
 
 39. **CDK bootstrap execution role:** dev (`burncheck-dev`, ap-south-1) was bootstrapped with the default CloudFormation execution policy, `AdministratorAccess`, on `cdk-hnb659fds-cfn-exec-role`. Reason: our stacks create IAM roles and policies, so any working execution policy is close to admin anyway, and only this account's principals (and in CI only the `main`-branch deploy role) can reach it. **Prod must be bootstrapped with a narrower `--cloudformation-execution-policies` before its first deploy** (prompt 16). The bootstrap stack has termination protection on.
-40. **Aurora DSQL is blocked in the dev account, and the cluster has its own stack.** The first deploy of `burncheck-dev-data` failed on 2026-11-14: AWS returned "Aurora DSQL can't create the cluster. Contact AWS Support for more details" (request ID `baf4be6d-db49-4462-9b2c-71d10666a48c`). It was not a quota (single-Region limit 20, 0 clusters) or a permissions error. The cluster moved to a new stack, `burncheck-dev-dsql` (termination protection on, cluster retained on delete), so the three DynamoDB tables in `burncheck-dev-data` can deploy now. The DSQL stack is not deployed until AWS Support enables cluster creation. Nothing depends on DSQL until prompt 11.
+40. **(Superseded by #44.) Aurora DSQL is blocked in the dev account, and the cluster has its own stack.** The first deploy of `burncheck-dev-data` failed on 2026-11-14: AWS returned "Aurora DSQL can't create the cluster. Contact AWS Support for more details" (request ID `baf4be6d-db49-4462-9b2c-71d10666a48c`). It was not a quota (single-Region limit 20, 0 clusters) or a permissions error. The cluster moved to a new stack, `burncheck-dev-dsql` (termination protection on, cluster retained on delete), so the three DynamoDB tables in `burncheck-dev-data` can deploy now. The DSQL stack is not deployed until AWS Support enables cluster creation. Nothing depends on DSQL until prompt 11.
 
 ## 2026-11-14: prompt 8 (student role template)
 
@@ -70,3 +70,6 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 42. **The allowlist test lives in Gradle.** `ReadOnlyRoleTemplateTest` in `services/common` pins the template to the SPEC list and pins the trust policy. `apps/web/lib/policy.test.ts` keeps only the web-copy checks (generated JSON and explanations).
 43. **Dev test link.** One real role exists for scanner testing: stack `BurnCheckReadOnly` in the `burncheck-test-student` account (never `burncheck-dev`), role `BurnCheckReadOnly-dev-test-student`, trusting `burncheck-dev-scanner` with an ExternalId. The email parameter is the placeholder `dev-test@burncheck.invalid`. The ExternalId is kept in `.local/test-student-link.env` on the owner's machine (git-ignored), not in SSM and not in the repo. Details in `templates/README.md`.
 
+## 2026-11-22: DynamoDB replaces Aurora DSQL
+
+44. **DynamoDB is the only database** (ADR 0004). DSQL was still blocked eight days after #40, and nothing used it yet. Eight user data tables (users, links, scans, findings, history, records, reference, connections) are defined in `services/store` and built by `burncheck-dev-data`: on-demand, PITR, AWS-managed KMS, deletion protection, retained, TTL where items expire. Every user-owned table is partitioned by `uid`. The `dsql` stack, JPA, Flyway and the 40001 retry are gone. Persistence ports and repositories still arrive with prompts 9 to 12; the owner chose infra and docs only for this change.

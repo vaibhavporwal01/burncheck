@@ -70,7 +70,7 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 
 ## Prompt 7: Backend skeleton and infra
 
-- Region is `ap-south-1` (DECISIONS #31). Both checks passed on 2026-11-14: DSQL answers `list-clusters`, and Bedrock lists `apac.amazon.nova-lite-v1:0`.
+- Region is `ap-south-1` (DECISIONS #31). Both checks passed on 2026-11-14: DSQL answered `list-clusters` (DSQL was later dropped, ADR 0004), and Bedrock lists `apac.amazon.nova-lite-v1:0`.
 - Built the five Gradle modules. Each service has `domain/`, `application/`, `adapters/` and `entry/` packages under `com.burncheck.<service>`. ArchUnit layer rules are shared from `services/common` testFixtures and run in every service, with a self-test that proves each rule fails on bad code (ADR 0003).
 - `services/api` is a Spring Boot 3.5 app with two Lambda entry points (HTTP API v2 and WebSocket). It has no routes yet, so every path returns a 404 problem response. Scanner, ai and notifier have plain Lambda handlers that fail closed or return `not_implemented`.
 - Built the CDK app in `infra/` with five stacks for dev: `cicd`, `ops`, `data`, `scan`, `app`. 33 CDK assertion tests cover the security-critical properties. `cdk synth` and `cdk diff` both run clean; the diff shows all five stacks as new. **Nothing is deployed and the account is not bootstrapped.**
@@ -90,7 +90,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 | `CDKToolkit` | `CREATE_COMPLETE` | `cdk bootstrap` with the default `AdministratorAccess` execution policy (DECISIONS #39), termination protection on, bootstrap version 33 |
 | `burncheck-dev-ops` | `CREATE_COMPLETE` | Budget `burncheck-dev-monthly`: $50, credits excluded, alerts at 50/80/100%. Alerts topic `burncheck-dev-alerts` |
 | `burncheck-dev-data` | `CREATE_COMPLETE` | 3 DynamoDB tables, on-demand, TTL enabled. Termination protection on |
-| `burncheck-dev-dsql` | **not deployed** | Waiting on AWS Support (below) |
+| `burncheck-dev-dsql` | **not deployed, removed** | DSQL replaced by DynamoDB on 2026-11-22 (ADR 0004) |
 | `burncheck-dev-scan` | `CREATE_COMPLETE` | Queue, DLQ, alarm (`OK`), scanner Lambda, soft kill switch `off`, hard-deny policy attached to nothing |
 | `burncheck-dev-app` | `CREATE_COMPLETE` | API, WebSocket, AI and notifier Lambdas; HTTP and WebSocket APIs |
 | `burncheck-dev-cicd` | `CREATE_COMPLETE` | GitHub OIDC provider and `burncheck-dev-github-deploy` (exact `aud` and `sub` for `main`, no managed policies) |
@@ -105,7 +105,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 **Fixes made during the deploy**
 - **Aurora DSQL is blocked in this account.** The first `burncheck-dev-data` deploy failed with "Aurora DSQL can't create the cluster. Contact AWS Support for more details" (request ID `baf4be6d-db49-4462-9b2c-71d10666a48c`). It was not a quota or a permissions error. The stack rolled back cleanly (no cluster and no tables were left) and was deleted after turning termination protection off. The cluster moved to its own stack, `burncheck-dev-dsql`, so the tables could deploy (DECISIONS #40). The owner has opened, or will open, an AWS Support case. Deploy `burncheck-dev-dsql` only after Support enables DSQL.
 - **`cdk deploy --require-approval broadening` needs an interactive terminal** to ask for confirmation. Claude Code's shell has none, so it aborts before creating anything. Each stack was deployed with `--require-approval never` only after the owner approved its diff, and with `--exclusively` so dependency stacks were not touched.
-- **The deploy workflow no longer uses `--all`**, which would try to create the blocked DSQL stack. `deploy-dev.yml` now deploys an explicit stack list. Add `burncheck-dev-dsql` to it once Support replies.
+- **The deploy workflow no longer uses `--all`**, which would try to create the blocked DSQL stack. `deploy-dev.yml` now deploys an explicit stack list. (Since 2026-11-22 there is no DSQL stack; the list stays explicit.)
 
 **Still to do (owner)**
 1. Set the GitHub variable (not a secret): `gh variable set AWS_DEPLOY_ROLE_ARN --body arn:aws:iam::<dev account id>:role/burncheck-dev-github-deploy`. Then Actions › Deploy dev › Run workflow works from `main`.
@@ -117,7 +117,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
    aws ssm put-parameter --profile burncheck-dev --region ap-south-1 --type SecureString \
      --name /burncheck/dev/firebase/service-account --value file://firebase-service-account.json
    ```
-4. When AWS Support enables DSQL: `cdk diff burncheck-dev-dsql`, then deploy it, then add it to the stack list in `deploy-dev.yml`.
+4. DSQL is no longer needed (ADR 0004). The AWS Support case can be closed. Deploy the eight user data tables only after reviewing `cdk diff burncheck-dev-data`.
 
 ### Kill switches
 
