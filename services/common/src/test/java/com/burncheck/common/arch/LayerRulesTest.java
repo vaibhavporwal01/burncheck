@@ -24,6 +24,7 @@ class LayerRulesTest {
   private static final String BETA = FIXTURES + ".beta";
   private static final String CLEAN = FIXTURES + ".clean";
   private static final String FRAMEWORKS = FIXTURES + ".frameworks";
+  private static final String STORE = FIXTURES + ".store";
 
   private static final JavaClasses CLASSES = new ClassFileImporter().importPackages(FIXTURES);
 
@@ -64,6 +65,20 @@ class LayerRulesTest {
   }
 
   @Test
+  void applicationUsingTheStoreFails() {
+    assertViolation(LayerRules.storeOnlyInAdaptersAndEntry(ALPHA, STORE), "UseCaseUsingStore");
+  }
+
+  @Test
+  void adapterUsingTheStoreIsNotReported() {
+    AssertionError error =
+        assertThrows(
+            AssertionError.class,
+            () -> LayerRules.storeOnlyInAdaptersAndEntry(ALPHA, STORE).check(CLASSES));
+    assertFalse(error.getMessage().contains("StoreAdapter"), error::getMessage);
+  }
+
+  @Test
   void layerCorrectCodePasses() {
     assertDoesNotThrow(() -> LayerRules.domainIsPure(CLEAN).check(CLASSES));
     assertDoesNotThrow(
@@ -71,6 +86,7 @@ class LayerRulesTest {
     assertDoesNotThrow(() -> LayerRules.adaptersDoNotDependOnEntry(CLEAN).check(CLASSES));
     assertDoesNotThrow(
         () -> LayerRules.doesNotDependOnOtherServices(CLEAN, List.of(ALPHA, BETA)).check(CLASSES));
+    assertDoesNotThrow(() -> LayerRules.storeOnlyInAdaptersAndEntry(CLEAN, STORE).check(CLASSES));
   }
 
   private static void assertViolation(ArchRule rule, String offendingClass) {
