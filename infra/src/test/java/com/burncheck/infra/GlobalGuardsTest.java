@@ -125,6 +125,12 @@ class GlobalGuardsTest {
     });
   }
 
+  @Test
+  void auroraDsqlIsNotUsedAnywhere() {
+    forEachResource((where, resource) ->
+        assertFalse(type(resource).startsWith("AWS::DSQL::"), where + ": DynamoDB replaced DSQL"));
+  }
+
   /** Allow statements of an inline policy or of a role's inline policies. */
   @SuppressWarnings("unchecked")
   private static List<Map<String, Object>> allowStatements(Map<String, Object> resource) {
