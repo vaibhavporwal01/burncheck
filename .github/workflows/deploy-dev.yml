@@ -3,8 +3,10 @@ name: Deploy dev
 # Manual only. Nothing deploys on push, merge or tag.
 #
 # AWS access is through GitHub OIDC: there are no AWS keys in this repo or its settings. The role
-# (infra CicdStack) trusts only this repository's main branch. Do not add a GitHub `environment`
-# to the job: it changes the OIDC subject to `...:environment:<name>` and the role would refuse it.
+# (infra CicdStack) trusts only this repository's main branch, using GitHub's immutable subject
+# `repo:vaibhavporwal01@175123863/burncheck@1456253166:ref:refs/heads/main` (numeric owner and repo
+# ids; DECISIONS #45). Do not add a GitHub `environment` to the job: it changes the subject to
+# `...:environment:<name>` and the role would refuse it.
 #
 # AWS_DEPLOY_ROLE_ARN is a repository variable, not a secret (a role ARN grants nothing by itself).
 on:

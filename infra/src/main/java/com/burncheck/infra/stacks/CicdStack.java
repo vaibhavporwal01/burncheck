@@ -18,8 +18,9 @@ import software.constructs.Construct;
  * Lets GitHub Actions deploy this stage without any stored AWS key (SPEC loophole 6).
  *
  * <p>The trust policy accepts a token only when both hold: the audience is STS, and the subject is
- * the main branch of our one repository. Both are exact matches, so no other repo, fork, branch,
- * tag or pull request can assume the role. Prod gets its own role in prompt 16.
+ * the main branch of our one repository, in GitHub's immutable form with numeric owner and repo
+ * ids. Both are exact matches, so no other repo, fork, branch, tag or pull request can assume the
+ * role. Prod gets its own role in prompt 16.
  */
 public final class CicdStack extends Stack {
 
@@ -62,7 +63,7 @@ public final class CicdStack extends Stack {
                             GITHUB_ISSUER + ":aud",
                             STS_AUDIENCE,
                             GITHUB_ISSUER + ":sub",
-                            "repo:" + config.githubRepo() + ":ref:refs/heads/main"))))
+                            StageConfig.GITHUB_SUBJECT_PREFIX + ":ref:refs/heads/main"))))
             .build();
 
     // The role itself can do one thing: hand off to the CDK bootstrap roles of this account and

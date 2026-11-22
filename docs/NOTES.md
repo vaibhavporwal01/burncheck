@@ -107,6 +107,8 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 - **`cdk deploy --require-approval broadening` needs an interactive terminal** to ask for confirmation. Claude Code's shell has none, so it aborts before creating anything. Each stack was deployed with `--require-approval never` only after the owner approved its diff, and with `--exclusively` so dependency stacks were not touched.
 - **The deploy workflow no longer uses `--all`**, which would try to create the blocked DSQL stack. `deploy-dev.yml` now deploys an explicit stack list. (Since 2026-11-22 there is no DSQL stack; the list stays explicit.)
 
+**First workflow deploy failed on the OIDC subject (2026-11-22).** Run 45016529994 could not assume `burncheck-dev-github-deploy`: GitHub sends the immutable subject (numeric owner and repo ids) and the role expected the name form. Fixed in `CicdStack` (DECISIONS #45) and deployed from a laptop with `cdk deploy burncheck-dev-cicd --exclusively`, since the role cannot update its own trust.
+
 **Still to do (owner)**
 1. Set the GitHub variable (not a secret): `gh variable set AWS_DEPLOY_ROLE_ARN --body arn:aws:iam::<dev account id>:role/burncheck-dev-github-deploy`. Then Actions › Deploy dev › Run workflow works from `main`.
 2. Subscribe to alerts: `aws sns subscribe --profile burncheck-dev --region ap-south-1 --topic-arn arn:aws:sns:ap-south-1:<dev account id>:burncheck-dev-alerts --protocol email --notification-endpoint <your email>`, then confirm the email.
