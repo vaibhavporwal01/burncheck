@@ -29,6 +29,9 @@ service-account*.json
 .vscode/
 .DS_Store
 
+# local-only files (test link ExternalId and similar); never commit
+.local/
+
 # local Claude settings
 .claude/settings.local.json
 
