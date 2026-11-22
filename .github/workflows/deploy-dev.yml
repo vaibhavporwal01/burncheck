@@ -30,8 +30,7 @@ jobs:
     timeout-minutes: 30
     env:
       CDK_VERSION: "2.1148.1"
-      # Explicit list, not --all: burncheck-dev-dsql waits on AWS Support enabling Aurora DSQL in
-      # this account (docs/DECISIONS.md #40). Add it here once it has been deployed by hand.
+      # Explicit list, not --all, so a new stack is deployed only after it is added here on purpose.
       STACKS: burncheck-dev-ops burncheck-dev-data burncheck-dev-scan burncheck-dev-app burncheck-dev-cicd
     defaults:
       run:

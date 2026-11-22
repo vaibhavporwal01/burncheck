@@ -13,6 +13,8 @@ val lambdaZipFiles = configurations.resolvable("lambdaZipFiles") { extendsFrom(l
 dependencies {
   implementation(libs.aws.cdk.lib)
   implementation(libs.constructs)
+  // Table definitions shared with the repositories (docs/adr/0004).
+  implementation(project(":services:store"))
 
   listOf("api", "scanner", "ai", "notifier").forEach { service ->
     lambdaZips(project(mapOf("path" to ":services:$service", "configuration" to "lambdaZip")))

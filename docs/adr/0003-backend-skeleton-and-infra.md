@@ -23,4 +23,5 @@ Prompt 7 turns the empty Gradle modules into real services and adds the CDK app.
 - Tests run with the feature flags from `infra/cdk.json`, so they check the same templates `cdk synth` produces.
 - Cross-stack references (the alerts topic used by the scan stack's alarm) create CloudFormation exports, which fixes the deploy order: `ops` before `scan`.
 - **Update 2026-11-14:** the DSQL cluster moved out of `data` into its own stack, `dsql`, after AWS refused cluster creation in the dev account (DECISIONS #40). There are now six stacks per stage.
+- **Update 2026-11-22:** DynamoDB replaced Aurora DSQL and the `dsql` stack was removed (ADR 0004). Five stacks per stage again; `data` holds every table.
 

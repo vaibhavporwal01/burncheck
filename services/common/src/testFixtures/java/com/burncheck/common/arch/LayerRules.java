@@ -19,6 +19,10 @@ public final class LayerRules {
 
   public static final String ROOT = "com.burncheck";
   public static final String COMMON = ROOT + ".common";
+
+  /** services/store: shared persistence adapters (table definitions, repositories). */
+  public static final String STORE = ROOT + ".store";
+
   public static final List<String> SERVICES = List.of("api", "scanner", "ai", "notifier");
 
   /** Frameworks the domain layer and services/common must stay free of. */
@@ -81,6 +85,34 @@ public final class LayerRules {
         .allowEmptyShould(true);
   }
 
+  /**
+   * services/store holds persistence adapters, so only a service's adapters and entry packages may
+   * use it. Domain and application see ports only.
+   */
+  public static ArchRule storeOnlyInAdaptersAndEntry(String base, String storePackage) {
+    return noClasses()
+        .that()
+        .resideInAnyPackage(base + ".domain..", base + ".application..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage(storePackage + "..")
+        .as("only adapters and entry may use services/store")
+        .allowEmptyShould(true);
+  }
+
+  /** services/store is shared by the services, so it depends on none of them. */
+  public static ArchRule storeIsIndependent() {
+    String[] services = SERVICES.stream().map(s -> ROOT + "." + s + "..").toArray(String[]::new);
+    return noClasses()
+        .that()
+        .resideInAPackage(STORE + "..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(services)
+        .as("services/store must not depend on a service")
+        .allowEmptyShould(true);
+  }
+
   /** services/common is shared by everyone, so it depends on no service and no framework. */
   public static ArchRule commonIsIndependent() {
     String[] services = SERVICES.stream().map(s -> ROOT + "." + s + "..").toArray(String[]::new);
@@ -106,6 +138,7 @@ public final class LayerRules {
     applicationDoesNotDependOnOuterLayers(base).check(classes);
     adaptersDoNotDependOnEntry(base).check(classes);
     doesNotDependOnOtherServices(base, others).check(classes);
+    storeOnlyInAdaptersAndEntry(base, STORE).check(classes);
   }
 
   public static JavaClasses importProduction(String base) {

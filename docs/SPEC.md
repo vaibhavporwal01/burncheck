@@ -225,7 +225,7 @@ Clients only ever talk to the Spring Boot API. Only scan workers assume the stud
 
 &#91;embedded content: BurnCheck architecture · 11 components\]
 
-The API or the daily scheduler queues a scan; a worker assumes the student's role, writes the report to Aurora DSQL, and the notifier pushes only new findings.
+The API or the daily scheduler queues a scan; a worker assumes the student's role, writes the report to DynamoDB, and the notifier pushes only new findings.
 
 ### Platform decision
 
@@ -245,8 +245,8 @@ Web-first, with Android as a companion on the same API:
 | Android | Kotlin, Compose, MVVM, Hilt, Retrofit, Room, Custom Tabs, FCM, Glance widget; minSdk 26, targetSdk 36 |
 | Auth | Firebase Auth (Google sign-in) on both clients; App Check with reCAPTCHA Enterprise (web) and Play Integrity (Android) |
 | API | Spring Boot 3, Java 21, on Lambda with SnapStart; API Gateway HTTP API plus WebSocket API (scan progress only in v1); Spring Security resource server, Bean Validation, RFC 9457 errors, springdoc OpenAPI, Bucket4j quotas |
-| Database | Aurora DSQL through Spring Data JPA, the Aurora DSQL Hibernate dialect and JDBC connector (IAM auth); UUID keys; retry on optimistic-concurrency conflicts; Flyway migrations, one DDL statement each |
-| Key-value | DynamoDB for Powertools idempotency, rate-limit buckets and the AI cache with TTL |
+| Database | DynamoDB only (ADR 0004): eight on-demand tables defined in `services/store`, every user-owned table keyed by `uid`; Enhanced Client repositories; conditional writes with version attributes for races; TTL for retention; point-in-time recovery |
+| Key-value | Short-lived DynamoDB tables for Powertools idempotency, rate-limit buckets and the AI cache with TTL |
 | Scan workers | Java 21, AWS SDK v2, virtual threads per region, SQS with a dead-letter queue, Powertools for AWS Lambda (Java) |
 | AI | Spring AI: OpenAI-compatible client for Groq, Bedrock Converse for Nova, tool calling, structured output into Java records, Resilience4j circuit breaker |
 | Notifications | Firebase Admin SDK for FCM, Amazon SES for email |
@@ -277,14 +277,14 @@ Rejected: ECS Fargate with a load balancer and RDS. It is the classic setup but 
 
 | Store | Tables or items |
 | --- | --- |
-| Aurora DSQL | `users`, `aws_links` (account ID, role ARN, ExternalId, status, failure count), `scans`, `reports` (score, burn in USD cents/month), `findings`, `snoozes`, `tutorial_previews`, `price_table`, `audit_log` |
-| DynamoDB | Idempotency records, per-user quota buckets, AI cache keyed by URL hash, all with TTL |
+| DynamoDB, user data (keys and access patterns in ADR 0004) | `users` (profile, preferences, FCM tokens), `links` (account ID, role ARN, ExternalId, status, failure count, scan slot, credits), `scans` (status plus report: score, burn in USD cents/month), `findings` (with fix and snooze status), `history` (daily summary per link), `records` (plans/tutorial previews, AI conversations, teardowns, incidents, wrong reports, audit log), `reference` (price table, FX rate), `connections` (WebSocket) |
+| DynamoDB, short-lived | Idempotency records, per-user quota buckets, AI cache keyed by URL hash, all with TTL |
 
 ### Scan pipeline
 
 1. The API or the scheduler puts a scan message on SQS. API triggers carry the client's `Idempotency-Key`; the server also dedupes per link within a 5-minute window.
 2. A scanner worker (`services/scanner`) checks the soft kill switch, then assumes the role for 15 minutes and scans all enabled regions in parallel on virtual threads, backing off on throttling.
-3. The worker writes the report and findings to Aurora DSQL; a failed region produces partial results.
+3. The worker writes the report and findings to DynamoDB; a failed region produces partial results.
 4. The notifier compares with the previous report and sends push or email only for new or worse findings.
 5. Clients follow progress over WebSocket and load the final report through the API.
 
@@ -298,7 +298,7 @@ BurnCheck holds read access to other people's AWS accounts, so access is read-on
 | Sessions | 15-minute AssumeRole sessions named `burncheck-<uid>`, so every scan shows in the student's CloudTrail. Deleting the stack cuts access instantly. |
 | Scanner role | Can only call `sts:AssumeRole` on `arn:aws:iam::*:role/BurnCheckReadOnly-*`. Kill switch, two levels: **soft**, an SSM parameter checked before every AssumeRole; **hard**, a deny-all policy that CDK creates detached and that is attached only in an emergency (a runbook step) to cut every link at once. |
 | API | Firebase ID token verified on every request (signature, audience, issuer, expiry); uid taken from the token only; App Check required; per-user and per-link rate limits; strict input validation (account ID matches `^\d{12}$`). |
-| Backend | One minimal IAM role per Lambda; secrets in SSM Parameter Store SecureString; no Lambdas in a VPC; tokens and findings never logged; a nightly purge job deletes detailed findings after 30 days and keeps daily summaries for 12 months; Aurora DSQL uses IAM auth, so there is no database password. |
+| Backend | One minimal IAM role per Lambda; secrets in SSM Parameter Store SecureString; no Lambdas in a VPC; tokens and findings never logged; DynamoDB TTL deletes detailed scans and findings 30 days after last seen and keeps daily summaries for 12 months; DynamoDB uses IAM, so there is no database password; each Lambda is granted only the tables and actions it needs. |
 | Our AWS account | Root MFA, no access keys, CloudTrail on, budget alarm; ideally a dedicated account, never used for experiments. |
 | Web | Strict Content Security Policy, `frame-ancestors 'none'`, React rendering only (no raw HTML from scanned data), AWS WAF with rate rules in front, App Check via reCAPTCHA Enterprise. |
 | Android | No AWS credentials on device; AWS login only in Custom Tabs, never a WebView; App Check with Play Integrity; Room cache excluded from backups via `dataExtractionRules`; Firebase API key restricted to package name and signing SHA-1; R8 on. |
@@ -340,8 +340,7 @@ Expected running cost is roughly $10-15/month at SBG scale, almost all of it WAF
 | Item | Estimate |
 | --- | --- |
 | Lambda (Spring Boot API, workers, AI), SQS, EventBridge | \~$0-2/month, mostly inside always-free limits |
-| Aurora DSQL | Free tier of 100,000 DPUs and 1 GB storage per month |
-| DynamoDB (idempotency, quotas, AI cache) | \~$0, on-demand at this volume |
+| DynamoDB (all tables, point-in-time recovery) | \~$0, on-demand at this volume, inside the 25 GB always-free storage |
 | Amplify Hosting (Next.js) + CloudFront | \~$1-3/month |
 | AWS WAF | \~$6-8/month (web ACL plus a few rules) |
 | SES email | Cents per month; needs production access before launch |
@@ -377,7 +376,7 @@ Every change goes through tests, security checks and evals in CI, and deploys to
 
 | Layer | Tools |
 | --- | --- |
-| Spring Boot API | JUnit 5, Spring Boot Test, Testcontainers (PostgreSQL, LocalStack for SQS and DynamoDB), WireMock for Firebase and Groq. Postgres is for speed only: schema and queries must avoid what DSQL lacks (foreign keys, sequences, triggers, temp tables, JSONB indexes). A nightly CI job runs the same suite against a real dev DSQL cluster. |
+| Spring Boot API | JUnit 5, Spring Boot Test, Testcontainers (DynamoDB Local, with tables created from `services/store` `Tables`; LocalStack for SQS), WireMock for Firebase and Groq. |
 | Scan checks | One test per check with mocked AWS SDK responses, plus two golden test accounts (one clean, one broken) checked nightly |
 | Architecture | ArchUnit: controllers never reach repositories directly; only `services/scanner` may call STS |
 | Web | Vitest, Playwright (sign-in, connect, scan, teardown flows) |
@@ -420,7 +419,7 @@ These must be done before the Jan 18 web launch; they cover legal pages, verifie
 - [ ] IAM Access Analyzer policy validation on the student role template, with zero security warnings. (Run on 2026-11-14 with zero findings; steps in `templates/README.md`. Run again on the final template before launch, then tick this.)
 - [ ] OWASP ZAP baseline scan on the website, with no high or medium alerts open.
 - [ ] Dependency scan clean in CI for backend, web and Android.
-- [ ] Daily backups for the Aurora DSQL cluster, plus one tested restore into a scratch cluster.
+- [ ] Point-in-time recovery on every user data table (on since ADR 0004), plus one tested restore into a scratch table.
 - [ ] SES moved out of sandbox to production access.
 - [ ] Admin dashboard live, with the admin claim set only on your account.
 
@@ -478,7 +477,6 @@ v2 backlog:
 - [BenchLM: Groq free tier limits](https://benchlm.ai/free-tier/groq)
 - [Groq docs: your data](https://console.groq.com/docs/your-data)
 - [Gemini API Additional Terms of Service](https://ai.google.dev/terms)
-- [AWS Database Blog: how Aurora DSQL differs from PostgreSQL](https://aws.amazon.com/blogs/database/dsql-sql-dialect-how-amazon-aurora-dsql-differs-from-single-instance-postgresql/)
-- [Aurora DSQL release notes](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/release-notes.md)
-- [Aurora DSQL JDBC connector](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/SECTION_program-with-jdbc-connector.html)
+- [DynamoDB developer guide: best practices for designing and using partition keys](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html)
+- [DynamoDB Enhanced Client for Java](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/dynamodb-enhanced-client.html)
 - [OneUptime: Lambda SnapStart for Java](https://oneuptime.com/blog/post/2026-02-12-lambda-snapstart-java-functions/view)

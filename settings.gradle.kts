@@ -15,5 +15,6 @@ include(
   ":services:scanner",
   ":services:ai",
   ":services:notifier",
+  ":services:store",
   ":infra",
 )

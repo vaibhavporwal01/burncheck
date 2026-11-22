@@ -10,7 +10,7 @@ Web first. Run the prompts in order, one per Claude Code session, and merge each
    - A Groq API key (free tier).
    - A domain name.
    - A working GitHub account for the repo and CI.
-   - Check that Aurora DSQL and Bedrock Nova Lite are available in your chosen region. Prompt 7 asks Claude Code to confirm this.
+   - Check that Bedrock Nova Lite is available in your chosen region. Prompt 7 asks Claude Code to confirm this.
 2. **Install Claude Code:** `curl -fsSL https://claude.ai/install.sh | bash` (or `brew install --cask claude-code`). Run `claude` once and sign in.
 3. **IntelliJ plugin:** Settings > Plugins > Marketplace > install "Claude Code [Beta]" > restart. Then open the IntelliJ terminal and run `claude` (or run `/ide` from an external terminal). Cmd+Esc (Ctrl+Esc on Windows/Linux) opens it quickly.
 4. **Create the repo folder** `burncheck/` and open it in IntelliJ. Copy in:
@@ -138,9 +138,9 @@ At this point the whole web app is clickable in both themes. If you want somethi
 **7. Backend skeleton and infra**
 ```
 Read SPEC sections Architecture and Security baseline. First confirm from current AWS docs
-which regions support Aurora DSQL and Bedrock Nova Lite, and recommend one. Then create the
+which regions support Bedrock Nova Lite, and recommend one. Then create the
 Gradle modules services/common, api, scanner, ai, notifier and the CDK app in infra (Java):
-DSQL cluster, DynamoDB tables (idempotency, quotas, ai-cache) with TTL, SQS queue + DLQ, API
+DynamoDB tables (idempotency, quotas, ai-cache) with TTL (user data tables: ADR 0004), SQS queue + DLQ, API
 Gateway HTTP + WebSocket, Lambda functions with SnapStart, the scanner role limited to
 sts:AssumeRole on arn:aws:iam::*:role/BurnCheckReadOnly-*, SSM Parameter Store SecureString
 for secrets (no Secrets Manager), the kill switch at both levels (a soft SSM parameter, and a
@@ -188,13 +188,14 @@ the last good rate if the fetch fails, and exposes it as GET /fx/usd-inr.
 Implement services/api against api/openapi.yaml: Spring Security resource server validating
 Firebase ID tokens and App Check, ownership checks on every resource (404 when not owned),
 Bean Validation, RFC 9457 errors, Bucket4j rate limits, idempotency filter backed by DynamoDB
-(client Idempotency-Key, plus a per-link 5-minute dedupe on scan triggers), JPA entities and
-Flyway migrations for Aurora DSQL (UUID keys, no sequences, OCC retry on 40001), springdoc.
+(client Idempotency-Key, plus a per-link 5-minute dedupe on scan triggers), DynamoDB
+repositories in services/store on the Enhanced Client behind application ports (keys and
+access patterns in ADR 0004; conditional writes with version attributes), account and link
+deletion that empties every Tables.ownedByUser() table, least-privilege grants per Lambda, springdoc.
 Add a contract test that fails if the controllers drift from openapi.yaml, and the ArchUnit
 STS rule (only services/scanner may call STS; the layer rules exist since prompt 7).
-Integration tests for auth and ownership on Testcontainers Postgres, avoiding what DSQL lacks
-(FKs, sequences, triggers, temp tables, JSONB indexes), plus a nightly CI job that runs them
-against a real dev DSQL cluster.
+Integration tests for auth, ownership and deletion on Testcontainers DynamoDB Local, with
+tables created from Tables.ALL.
 ```
 
 **12. Pipeline, schedules, notifications**

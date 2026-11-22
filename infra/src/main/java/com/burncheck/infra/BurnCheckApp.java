@@ -3,7 +3,6 @@ package com.burncheck.infra;
 import com.burncheck.infra.stacks.AppStack;
 import com.burncheck.infra.stacks.CicdStack;
 import com.burncheck.infra.stacks.DataStack;
-import com.burncheck.infra.stacks.DsqlStack;
 import com.burncheck.infra.stacks.OpsStack;
 import com.burncheck.infra.stacks.ScanStack;
 import software.amazon.awscdk.App;
@@ -18,7 +17,7 @@ public final class BurnCheckApp {
 
   /** The stacks of one stage, so tests can assert on each. */
   public record Stacks(
-      CicdStack cicd, OpsStack ops, DataStack data, DsqlStack dsql, ScanStack scan, AppStack app) {}
+      CicdStack cicd, OpsStack ops, DataStack data, ScanStack scan, AppStack app) {}
 
   private BurnCheckApp() {}
 
@@ -55,18 +54,8 @@ public final class BurnCheckApp {
             config.name("data"),
             StackProps.builder()
                 .env(config.environment())
-                .description("BurnCheck " + config.stage() + ": DynamoDB tables")
-                .terminationProtection(true)
-                .build(),
-            config);
-    // Separate so the tables can deploy while DSQL cluster creation waits on AWS Support.
-    DsqlStack dsql =
-        new DsqlStack(
-            app,
-            config.name("dsql"),
-            StackProps.builder()
-                .env(config.environment())
-                .description("BurnCheck " + config.stage() + ": Aurora DSQL cluster")
+                .description(
+                    "BurnCheck " + config.stage() + ": DynamoDB tables (the only database)")
                 .terminationProtection(true)
                 .build(),
             config);
@@ -85,7 +74,7 @@ public final class BurnCheckApp {
             props(
                 config, "BurnCheck " + config.stage() + ": HTTP and WebSocket APIs, AI, notifier"),
             config);
-    return new Stacks(cicd, ops, data, dsql, scan, application);
+    return new Stacks(cicd, ops, data, scan, application);
   }
 
   private static StackProps props(StageConfig config, String description) {

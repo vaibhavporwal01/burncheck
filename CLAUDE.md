@@ -23,9 +23,10 @@ The repo docs are the source of truth (over Figma and over any exported copy of 
 - springdoc for API docs, Bucket4j for rate limits
 
 **Data**
-- Aurora DSQL through Spring Data JPA, using the DSQL Hibernate dialect and the DSQL JDBC connector (IAM auth)
-- UUID primary keys, no sequences, no foreign-key reliance. Retry on OCC conflicts (SQLSTATE 40001). Migrations with Flyway.
-- DynamoDB for idempotency keys, quotas and the AI response cache
+- DynamoDB is the only database (ADR 0004). Eight user data tables (users, links, scans, findings, history, records, reference, connections) are defined once in `services/store` (`Tables`); infra builds them from there.
+- Every user-owned table has partition key `uid`, so ownership checks are key lookups and account deletion is one query per table. UUIDv7 ids; finding ids are UUIDv5 so status survives re-scans.
+- Repositories use the DynamoDB Enhanced Client in `services/store`, behind ports in each service's application package. Conditional writes and version attributes handle races (retry on `ConditionalCheckFailedException`). Retention is by TTL.
+- Short-lived tables for idempotency keys, quotas and the AI response cache
 
 **Scan pipeline** (`services/scanner`)
 - SQS queue with a DLQ; Lambda workers using AWS SDK v2, virtual threads and Powertools for Java
@@ -50,13 +51,14 @@ Clean architecture. Dependencies point inward only: outer layers depend on inner
 Layers:
 - Domain: pure types and rules. Money as integer USD cents, runway and burn calculations, finding severity. No framework imports. services/common holds the shared domain: domain types, money, errors, the check registry (names, severities, fix text), and security helpers that do not use AWS. Each service also has its own domain/ package for rules that belong only to it.
 - Application: use cases (run a scan, connect an account, ask the AI). Depends only on domain and on port interfaces.
-- Adapters: REST controllers (services/api), AWS SDK clients (scanner), Groq and Bedrock clients (ai), FCM and SES (notifier), JPA and DynamoDB repositories. They implement the ports and hold no business rules. AWS SDK clients live in each service's own adapters, never in services/common.
+- Adapters: REST controllers (services/api), AWS SDK clients (scanner), Groq and Bedrock clients (ai), FCM and SES (notifier), DynamoDB repositories (services/store). They implement the ports and hold no business rules. AWS SDK clients live in each service's own adapters, never in services/common.
 - Entry points: Lambda handlers, API Gateway routes, Next.js pages. Keep them thin; they call use cases.
 
 Folder layout:
 - apps/web: Next.js App Router, features grouped by screen, shared UI in components/ui (shadcn primitives) and components/bc (BurnCheck components, per docs/DESIGN.md)
 - services/api, services/scanner, services/ai, services/notifier: each has domain/, application/, adapters/, and entry/ packages
 - services/common: domain types, money, errors, the check registry (names, severities, fix text), and security helpers that do not use AWS. Check implementations stay in services/scanner. Each service keeps its own domain/ package as well.
+- services/store: DynamoDB table definitions and (from prompt 9) Enhanced Client repositories that implement the services' ports. Only adapters and entry may use it, and it uses no service. See docs/adr/0004.
 - buildSrc: Gradle convention plugin for all Java modules
 - templates/: the read-only CloudFormation role template. Its allowlist test is `ReadOnlyRoleTemplateTest` in services/common (template = SPEC list, no wildcards, trust policy). apps/web/lib/policy.test.ts keeps the generated web copy in step. See templates/README.md.
 - infra/: CDK stacks in Java, synth and diff only until I approve a deploy
@@ -65,7 +67,7 @@ Folder layout:
 Rules (enforced by ArchUnit since prompt 7: `LayerRules` in services/common testFixtures, run by each service's `ArchitectureTest`):
 - domain must not depend on application, adapters, or Spring
 - application must not depend on adapters
-- services must not import each other's adapters; they share only services/common or an API contract
+- services must not import each other's adapters; they share only services/common, services/store (adapters and entry only) or an API contract
 
 Money and time: store cents and UTC instants. Money is formatted for display in the web app and Android, and in notifier templates server-side in USD only.
 
@@ -87,8 +89,9 @@ burncheck/
     ai/            Spring AI service (skeleton built: layer packages, stub Lambda entry point until prompt 13)
     notifier/      report diff, FCM, SES (skeleton built: layer packages, stub Lambda entry point until prompt 12)
     common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS (packages built, empty; ArchUnit layer rules in testFixtures)
+    store/         DynamoDB table definitions (Tables, TableSpec, Keys), later the Enhanced Client repositories; only adapters and entry may use it
   buildSrc/        Gradle convention plugins: java-conventions for all Java modules, lambda-conventions for Lambda packaging (built)
-  infra/           CDK (Java), built: stacks cicd, ops, data, dsql, scan, app for the dev stage in ap-south-1. Dev deployed 2026-11-14 except dsql (waiting on AWS Support).
+  infra/           CDK (Java), built: stacks cicd, ops, data, scan, app for the dev stage in ap-south-1. Dev deployed 2026-11-14; the eight user data tables (ADR 0004) await a reviewed diff.
   templates/       student IAM role CloudFormation template
   .github/workflows/
 ```
