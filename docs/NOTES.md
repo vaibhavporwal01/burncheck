@@ -110,7 +110,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 **First workflow deploy failed on the OIDC subject (2026-11-22).** Run 45016529994 could not assume `burncheck-dev-github-deploy`: GitHub sends the immutable subject (numeric owner and repo ids) and the role expected the name form. Fixed in `CicdStack` (DECISIONS #45) and deployed from a laptop with `cdk deploy burncheck-dev-cicd --exclusively`, since the role cannot update its own trust.
 
 **Still to do (owner)**
-1. Set the GitHub variable (not a secret): `gh variable set AWS_DEPLOY_ROLE_ARN --body arn:aws:iam::<dev account id>:role/burncheck-dev-github-deploy`. Then Actions › Deploy dev › Run workflow works from `main`.
+1. ~~Set the GitHub variable `AWS_DEPLOY_ROLE_ARN`.~~ Done; Deploy dev works from `main` since 2026-11-22 (run 45018652374).
 2. Subscribe to alerts: `aws sns subscribe --profile burncheck-dev --region ap-south-1 --topic-arn arn:aws:sns:ap-south-1:<dev account id>:burncheck-dev-alerts --protocol email --notification-endpoint <your email>`, then confirm the email.
 3. Create the two SecureString secrets before prompts 12 and 13 (values never in the repo or shell history; `file://` reads a local file you delete afterwards):
    ```bash
@@ -119,7 +119,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
    aws ssm put-parameter --profile burncheck-dev --region ap-south-1 --type SecureString \
      --name /burncheck/dev/firebase/service-account --value file://firebase-service-account.json
    ```
-4. DSQL is no longer needed (ADR 0004). The AWS Support case can be closed. Deploy the eight user data tables only after reviewing `cdk diff burncheck-dev-data`.
+4. DSQL is no longer needed (ADR 0004). The AWS Support case can be closed. The eight user data tables were deployed on 2026-11-22 (below).
 
 ### Kill switches
 
@@ -140,3 +140,24 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 - Not tested yet: a successful AssumeRole. Only the scanner Lambda's role can do it, and the scanner is a stub until prompt 9. That is prompt 9's first real check.
 - The ExternalId is in `.local/test-student-link.env` (git-ignored, owner's machine only). Prompt 9 needs a decision on where the scanner reads it from on dev before any database exists.
 
+## 2026-11-22: DynamoDB tables and the first CI deploy
+
+- **First successful workflow deploy:** Deploy dev run 45018652374, from `main` at `c716591`, through GitHub OIDC with no stored AWS keys. This proves the deploy role and its immutable-subject trust (DECISIONS #45, SECURITY loophole 6). The run before it (45016529994) was refused at `configure-aws-credentials` because of the old subject. The trust fix was deployed from a laptop first (`cdk deploy burncheck-dev-cicd --exclusively`, `UPDATE_COMPLETE` 11:41 UTC), because the role cannot update its own trust.
+- **Checked read-only afterwards.** All 11 tables are `ACTIVE` and on-demand:
+
+  | Table | Deletion protection | PITR | Encryption | TTL | Indexes |
+  |---|---|---|---|---|---|
+  | users | on | on | KMS | none (by design) | 1 GSI |
+  | links | on | on | KMS | none (by design) | 2 GSIs |
+  | scans | on | on | KMS | `expiresAt` | 1 LSI |
+  | findings | on | on | KMS | `expiresAt` | 2 LSIs |
+  | history, records, reference, connections | on | on | KMS | `expiresAt` | records: 1 GSI |
+  | idempotency, quotas, ai-cache | off | off | AWS-owned | `expiration` / `expiresAt` | none (unchanged short-lived tables) |
+
+  `burncheck-dev-dsql` does not exist, and `aws dsql list-clusters` is empty.
+- **What the run changed in each stack:**
+  - `data`: created the eight tables, plus the stack description and CDK metadata.
+  - `cicd`: no change in this run (it was already updated).
+  - `ops`: not touched.
+  - `app` and `scan`: **every Lambda got a new code package and a new published version, and the `live` aliases moved.** No IAM, API, queue, alarm or configuration resource changed.
+- **Why the Lambdas were redeployed with no code change:** the deployed zips and a local build differ only in `lib/common.jar`. Every file inside it has the same CRC; only the jar's entry timestamps differ (CI 2026-11-22 11:43:22, local 2026-11-13/14). The outer `lambdaZip` is reproducible (`isPreserveFileTimestamps = false`), but the plain `jar` task of the modules it bundles is not. So every clean build, which is every CI run, makes new asset hashes, and every deploy publishes new versions and takes new SnapStart snapshots. This is harmless but noisy, and it hides real code changes in `cdk diff`. **Open:** make every `Jar` task reproducible in `burncheck.java-conventions` (no file timestamps, reproducible order), then check that two clean builds give identical zips.
