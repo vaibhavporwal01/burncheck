@@ -14,8 +14,8 @@ val lambdaZip =
     from(mainOutput)
     into("lib") { from(runtimeClasspath) }
     // Same inputs must give the same bytes, so the CDK asset hash only changes when code does.
-    isPreserveFileTimestamps = false
-    isReproducibleFileOrder = true
+    // Timestamps and entry order are fixed for every archive in burncheck.java-conventions;
+    // permissions are fixed here so the umask of the build machine does not matter.
     filePermissions { unix("rw-r--r--") }
     dirPermissions { unix("rwxr-xr-x") }
   }

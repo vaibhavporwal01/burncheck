@@ -79,3 +79,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: ./gradlew build
+      # Two clean builds must give identical Lambda zips, or every deploy republishes every
+      # function (docs/NOTES.md, 2026-11-22).
+      - name: Lambda packages are reproducible
+        run: bash scripts/check-reproducible-lambdas.sh
