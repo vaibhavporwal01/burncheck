@@ -96,11 +96,10 @@ class GlobalGuardsTest {
 
   /**
    * DynamoDB grants list explicit actions on named tables (docs/adr/0004): no {@code dynamodb:*} or
-   * other action wildcard, no {@code Resource: "*"}, and {@code Scan} only on the users table (the
-   * admin user list).
+   * other action wildcard, no {@code Resource: "*"}, and no {@code Scan} on any table.
    */
   @Test
-  void dynamoDbGrantsAreExplicitAndScanOnlyTouchesUsers() {
+  void dynamoDbGrantsAreExplicitAndNeverScan() {
     forEachResource((where, resource) -> {
       if (!type(resource).equals("AWS::IAM::Policy") && !type(resource).equals("AWS::IAM::Role")) {
         return;
@@ -114,13 +113,9 @@ class GlobalGuardsTest {
         String resources = String.valueOf(statement.get("Resource"));
         dynamo.forEach(action -> assertFalse(action.contains("*"), where + ": " + action));
         assertFalse(resources.equals("*"), where + ": DynamoDB grant on Resource *");
-        if (dynamo.contains("dynamodb:Scan")) {
-          assertTrue(
-              resources.contains("Users")
-                  && !resources.matches(
-                      "(?s).*(Links|Scans|Findings|" + "History|Records|Reference|Connections).*"),
-              where + ": dynamodb:Scan is allowed on the users table only");
-        }
+        assertFalse(
+            dynamo.contains("dynamodb:Scan"),
+            where + ": no Scan; every access pattern is a key or index lookup (ADR 0004)");
       }
     });
   }

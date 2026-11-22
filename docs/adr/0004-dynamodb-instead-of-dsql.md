@@ -31,7 +31,7 @@ AWS has refused Aurora DSQL cluster creation in the dev account since 2026-11-14
 
 | Table | Keys and indexes | Access patterns |
 |---|---|---|
-| `users` | `uid`. Sparse GSI `pendingDeletion` (`deletionState`, `deletionRequestedAt`) | Profile, preferences, FCM tokens. Admin user list (paginated Scan, admin only; add a GSI past ~10k users). Unfinished deletions |
+| `users` | `uid`. Sparse GSI `pendingDeletion` (`deletionState`, `deletionRequestedAt`) | Profile, preferences, FCM tokens. Admin user list: a GSI added with that endpoint in prompt 11 (e.g. constant `listKey`, sorted by `createdAt`), never a Scan. Unfinished deletions |
 | `links` | `uid`, `linkId`. GSI `byLinkId` (keys only). Sparse GSI `byScanSlot` (`scanSlot`, `linkId`) | List, get and delete a user's links. The CloudFormation callback finds a link by id. Failure count, with 3 strikes → remove `scanSlot`. The 5-minute scan dedupe is a conditional update on `lastScanRequestedAt`. `latestScanId` pointer, credits and plan expiry. Daily scheduling: an hourly dispatcher queries the current UTC-hour slot |
 | `scans` | `uid`, `scanId`. LSI `byLink` (`linkId#scanId`) | Scan by id, a link's scans newest first, status and report summary (score, burn cents per month, severity counts, coverage gaps). TTL 30 days |
 | `findings` | `uid`, `findingId`. LSI `byLink` (`linkId#findingId`). Sparse LSI `fixedByLink` (`linkId#fixedAt`) | A link's findings, finding by id, snooze and re-check status writes, fixed timeline, notifier diff against the previous scan |
@@ -49,11 +49,11 @@ AWS has refused Aurora DSQL cluster creation in the dev account since 2026-11-14
 
 A scheduled purge handler (api jar) finishes any run that stopped partway, using the `pendingDeletion` GSI. `DELETE /links/{id}` follows the same steps for one link, using the `byLink` LSIs and the `history` sort-key prefix. A test seeds two users across every table, deletes one, and checks that nothing of theirs is left and the other user is untouched.
 
-**Least-privilege grants**, added with the code that uses them (DECISIONS #37). Each grant lists explicit actions on named table and index ARNs. Never use `grantReadWriteData` or `dynamodb:*`. `GlobalGuardsTest` rejects action wildcards, `Resource: "*"` and `Scan` on any table but users.
+**Least-privilege grants**, added with the code that uses them (DECISIONS #37). Each grant lists explicit actions on named table and index ARNs. Never use `grantReadWriteData` or `dynamodb:*`. `GlobalGuardsTest` rejects action wildcards, `Resource: "*"` and `Scan` on any table: every access pattern is a key or index lookup.
 
 | Lambda | Allowed |
 |---|---|
-| api | Get, Put, Update, Delete and Query on users, links, scans, findings, history and records; `BatchWriteItem` and Query on connections (for deletes); `Scan` on users only; Get and Query on reference; Query on the `byLinkId`, `byLink`, `pendingDeletion` and `adminQueue` indexes |
+| api | Get, Put, Update, Delete and Query on users, links, scans, findings, history and records; `BatchWriteItem` and Query on connections (for deletes); Get and Query on reference; Query on the `byLinkId`, `byLink`, `pendingDeletion` and `adminQueue` indexes |
 | ws | connections: Put, Delete |
 | scanner | links: Get, Update, ConditionCheck. scans: Get, Update. findings: Get, Put, Update, Query, BatchWrite. history: Put. reference: Get, Query. connections: Query |
 | dispatcher (prompt 12) | links: Query on `byScanSlot`; sqs:SendMessage |
@@ -62,7 +62,7 @@ A scheduled purge handler (api jar) finishes any run that stopped partway, using
 
 ## Consequences
 - No relational queries. Every new screen must map to a key or index above, or add one. An LSI can only be added when its table is created, so add LSIs before data exists, or use a GSI later.
-- Admin-wide views (overview, user list) use a Scan or sparse GSIs. That is fine at this scale and gets revisited before 10k users.
+- Admin-wide views (overview, user list) use GSIs added with those endpoints (a GSI, unlike an LSI, can be added to an existing table). No Lambda gets `dynamodb:Scan`.
 - `records` mixes several low-volume types, so ai can read audit and wrong-report items too. This is accepted for now; split a type out if its readers diverge.
 - Tests use Testcontainers DynamoDB Local, creating tables from `Tables.ALL`. There is no Postgres and no nightly DSQL job.
 - Cost at this scale is about $0: on-demand requests and PITR on a few MB.
