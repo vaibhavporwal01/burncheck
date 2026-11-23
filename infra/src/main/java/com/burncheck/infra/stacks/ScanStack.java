@@ -2,6 +2,8 @@ package com.burncheck.infra.stacks;
 
 import com.burncheck.infra.StageConfig;
 import com.burncheck.infra.constructs.ServiceFunction;
+import com.burncheck.store.TableSpec;
+import com.burncheck.store.Tables;
 import java.util.List;
 import java.util.Map;
 import software.amazon.awscdk.ArnComponents;
@@ -35,7 +37,16 @@ public final class ScanStack extends Stack {
   /** Value of the soft kill switch while scanning is allowed. Anything else means stop. */
   public static final String KILL_SWITCH_OFF = "off";
 
-  private static final Duration SCANNER_TIMEOUT = Duration.minutes(10);
+  /** Scanner Lambda timeout. Lease, scan budget and queue visibility are derived from it. */
+  static final int SCANNER_TIMEOUT_MINUTES = 10;
+
+  private static final Duration SCANNER_TIMEOUT = Duration.minutes(SCANNER_TIMEOUT_MINUTES);
+
+  /**
+   * AWS guidance for SQS event sources: visibility timeout at least 6x the function timeout, so a
+   * message whose batch is retried by Lambda is not redelivered to a second worker mid-scan.
+   */
+  static final int VISIBILITY_TIMEOUT_FACTOR = 6;
 
   private final Queue scanQueue;
   private final ServiceFunction scanner;
@@ -55,8 +66,11 @@ public final class ScanStack extends Stack {
     this.scanQueue =
         Queue.Builder.create(this, "ScanQueue")
             .queueName(config.name("scan"))
-            // Must outlast one scanner run, or SQS hands the message to a second worker mid-scan.
-            .visibilityTimeout(SCANNER_TIMEOUT.plus(Duration.minutes(1)))
+            // At least 6x the scanner timeout (AWS guidance for Lambda event sources). A retried
+            // message reappears after this long; the scan lease (timeout + 1 min) has expired by
+            // then, so the redelivery can always take over from a crashed worker.
+            .visibilityTimeout(
+                Duration.minutes(SCANNER_TIMEOUT_MINUTES * VISIBILITY_TIMEOUT_FACTOR))
             .encryption(QueueEncryption.SQS_MANAGED)
             .enforceSsl(true)
             .deadLetterQueue(
@@ -101,7 +115,13 @@ public final class ScanStack extends Stack {
                 config.name("scanner"),
                 Map.of(
                     "STAGE", config.stage(),
-                    "KILL_SWITCH_PARAMETER", softKillSwitch.getParameterName())));
+                    "KILL_SWITCH_PARAMETER", softKillSwitch.getParameterName(),
+                    "LINKS_TABLE", Tables.LINKS.tableName(config.prefix()),
+                    "SCANS_TABLE", Tables.SCANS.tableName(config.prefix()),
+                    // A live worker must never lose its lease: lease = timeout + 1 minute.
+                    "LEASE_SECONDS", Integer.toString((SCANNER_TIMEOUT_MINUTES + 1) * 60),
+                    // Reading stops 2 minutes before the timeout, leaving time to write the result.
+                    "SCAN_BUDGET_SECONDS", Integer.toString((SCANNER_TIMEOUT_MINUTES - 2) * 60))));
 
     scanner
         .role()
@@ -130,6 +150,28 @@ public final class ScanStack extends Stack {
                                 .build())))
                 .build());
 
+    // DynamoDB: exactly what the scan engine does today (docs/adr/0004 lists the scanner's full
+    // set; the rest arrives with the code that uses it, DECISIONS #37). ARNs are built from the
+    // table names rather than imported from the data stack, so no cross-stack export pins them.
+    scanner
+        .role()
+        .addToPolicy(
+            PolicyStatement.Builder.create()
+                .sid("ReadLinkForScan")
+                .effect(Effect.ALLOW)
+                .actions(List.of("dynamodb:GetItem"))
+                .resources(List.of(tableArn(config, Tables.LINKS)))
+                .build());
+    scanner
+        .role()
+        .addToPolicy(
+            PolicyStatement.Builder.create()
+                .sid("LeaseAndFinishScan")
+                .effect(Effect.ALLOW)
+                .actions(List.of("dynamodb:UpdateItem"))
+                .resources(List.of(tableArn(config, Tables.SCANS)))
+                .build());
+
     // maxConcurrency, not reserved concurrency: a new account may have only 10 concurrent
     // executions in total, and reserving any would take them away from the API.
     scanner
@@ -156,6 +198,15 @@ public final class ScanStack extends Stack {
                     .resources(List.of("*"))
                     .build()))
         .build();
+  }
+
+  private String tableArn(StageConfig config, TableSpec table) {
+    return formatArn(
+        ArnComponents.builder()
+            .service("dynamodb")
+            .resource("table")
+            .resourceName(table.tableName(config.prefix()))
+            .build());
   }
 
   public Queue scanQueue() {

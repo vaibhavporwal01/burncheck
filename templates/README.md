@@ -74,6 +74,7 @@ One real copy of the role exists for testing the scanner (prompt 9 onwards).
 | Trusts | the dev scanner role, with the ExternalId |
 | Email parameter | `dev-test@burncheck.invalid` (a placeholder; no real user owns this link) |
 | ExternalId | in `.local/test-student-link.env` on the owner's machine. Git-ignored, never committed. |
+| How the scanner gets it | `scripts/dev/seed-test-link.sh` writes it to the link's item in `burncheck-dev-links`, the same place a real link keeps it, without printing it. The scanner reads it there per scan (DECISIONS #46). |
 
 Create it through a change set so it can be reviewed first:
 

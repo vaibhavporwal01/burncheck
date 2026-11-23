@@ -17,7 +17,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.yaml.snakeyaml.Yaml;
 
 /**
  * The allowlist test for the student role (CLAUDE.md security rule 1).
@@ -30,11 +29,7 @@ import org.yaml.snakeyaml.Yaml;
  */
 class ReadOnlyRoleTemplateTest {
 
-  /** Gradle runs tests from the module directory (services/common). */
-  private static final Path REPO_ROOT = Path.of("..", "..");
-
-  private static final Path TEMPLATE = REPO_ROOT.resolve("templates/burncheck-readonly.yaml");
-  private static final Path SPEC = REPO_ROOT.resolve("docs/SPEC.md");
+  private static final Path SPEC = RoleTemplate.REPO_ROOT.resolve("docs/SPEC.md");
 
   private static final Pattern READ_ONLY_ACTION =
       Pattern.compile("^[a-z0-9-]+:(List|Describe|Get|View)[A-Za-z]*$");
@@ -48,7 +43,7 @@ class ReadOnlyRoleTemplateTest {
 
   @BeforeAll
   static void readTemplate() throws IOException {
-    template = map(new Yaml().load(Files.readString(TEMPLATE)));
+    template = RoleTemplate.load();
     Map<String, Object> resource = map(map(template.get("Resources")).get("ReadOnlyRole"));
     assertEquals("AWS::IAM::Role", resource.get("Type"));
     role = map(resource.get("Properties"));
