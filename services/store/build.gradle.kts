@@ -15,7 +15,6 @@ dependencies {
   // Docker and fail without it; they are never skipped.
   testFixturesApi(platform(libs.testcontainers.bom))
   testFixturesApi(libs.testcontainers)
-  testFixturesApi(libs.testcontainers.junit.jupiter)
   testFixturesApi(libs.aws.sdk.url.connection.client)
 
   testImplementation(testFixtures(project(":services:common")))

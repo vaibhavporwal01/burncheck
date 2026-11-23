@@ -42,6 +42,12 @@ public record TableSpec(
     }
   }
 
+  /** The deployed table name for a stage prefix: "burncheck-dev" gives "burncheck-dev-links". */
+  public String tableName(String stagePrefix) {
+    Objects.requireNonNull(stagePrefix);
+    return stagePrefix + "-" + suffix;
+  }
+
   /** What an index copies from the table. */
   public enum Projection {
     ALL,
