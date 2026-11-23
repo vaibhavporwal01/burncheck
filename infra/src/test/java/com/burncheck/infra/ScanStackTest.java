@@ -100,7 +100,7 @@ class ScanStackTest {
             "QueueName",
             "burncheck-dev-scan",
             "VisibilityTimeout",
-            660,
+            3600,
             "SqsManagedSseEnabled",
             true,
             "RedrivePolicy",
@@ -108,6 +108,28 @@ class ScanStackTest {
     template.hasResourceProperties(
         "AWS::SQS::Queue",
         Map.of("QueueName", "burncheck-dev-scan-dlq", "MessageRetentionPeriod", 1209600));
+  }
+
+  @Test
+  void scanQueueVisibilityTimeoutIsAtLeastSixTimesTheScannerTimeout() {
+    Map<String, Object> queue =
+        template.findResources("AWS::SQS::Queue").values().stream()
+            .map(ScanStackTest::properties)
+            .filter(p -> "burncheck-dev-scan".equals(p.get("QueueName")))
+            .findFirst()
+            .orElseThrow();
+    Map<String, Object> scanner =
+        template.findResources("AWS::Lambda::Function").values().stream()
+            .map(ScanStackTest::properties)
+            .filter(p -> "burncheck-dev-scanner".equals(p.get("FunctionName")))
+            .findFirst()
+            .orElseThrow();
+
+    int visibility = ((Number) queue.get("VisibilityTimeout")).intValue();
+    int timeout = ((Number) scanner.get("Timeout")).intValue();
+    assertTrue(
+        visibility >= 6 * timeout,
+        "visibility " + visibility + "s must be >= 6 x scanner timeout " + timeout + "s");
   }
 
   @Test

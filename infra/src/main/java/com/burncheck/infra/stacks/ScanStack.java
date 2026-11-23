@@ -35,7 +35,16 @@ public final class ScanStack extends Stack {
   /** Value of the soft kill switch while scanning is allowed. Anything else means stop. */
   public static final String KILL_SWITCH_OFF = "off";
 
-  private static final Duration SCANNER_TIMEOUT = Duration.minutes(10);
+  /** Scanner Lambda timeout. Lease, scan budget and queue visibility are derived from it. */
+  static final int SCANNER_TIMEOUT_MINUTES = 10;
+
+  private static final Duration SCANNER_TIMEOUT = Duration.minutes(SCANNER_TIMEOUT_MINUTES);
+
+  /**
+   * AWS guidance for SQS event sources: visibility timeout at least 6x the function timeout, so a
+   * message whose batch is retried by Lambda is not redelivered to a second worker mid-scan.
+   */
+  static final int VISIBILITY_TIMEOUT_FACTOR = 6;
 
   private final Queue scanQueue;
   private final ServiceFunction scanner;
@@ -55,8 +64,11 @@ public final class ScanStack extends Stack {
     this.scanQueue =
         Queue.Builder.create(this, "ScanQueue")
             .queueName(config.name("scan"))
-            // Must outlast one scanner run, or SQS hands the message to a second worker mid-scan.
-            .visibilityTimeout(SCANNER_TIMEOUT.plus(Duration.minutes(1)))
+            // At least 6x the scanner timeout (AWS guidance for Lambda event sources). A retried
+            // message reappears after this long; the scan lease (timeout + 1 min) has expired by
+            // then, so the redelivery can always take over from a crashed worker.
+            .visibilityTimeout(
+                Duration.minutes(SCANNER_TIMEOUT_MINUTES * VISIBILITY_TIMEOUT_FACTOR))
             .encryption(QueueEncryption.SQS_MANAGED)
             .enforceSsl(true)
             .deadLetterQueue(
