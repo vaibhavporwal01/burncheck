@@ -63,6 +63,68 @@ class ScanStackTest {
             .contains("parameter/burncheck/dev/kill-switch/scanner"));
   }
 
+  /**
+   * The scanner's whole DynamoDB access: GetItem on links and UpdateItem on scans, each on the
+   * exact table, no index, no other table and no other action (docs/adr/0004, DECISIONS #37).
+   */
+  @Test
+  void scannerDynamoDbAccessIsGetItemOnLinksAndUpdateItemOnScansOnly() throws Exception {
+    ObjectMapper json = new ObjectMapper();
+    Map<String, String> grants = new java.util.TreeMap<>();
+    for (Map<String, Object> statement : allowStatements()) {
+      List<String> dynamo =
+          actions(statement).stream().filter(a -> a.startsWith("dynamodb:")).toList();
+      if (dynamo.isEmpty()) {
+        continue;
+      }
+      assertEquals(actions(statement), dynamo, "DynamoDB statements hold DynamoDB actions only");
+      String resource = json.writeValueAsString(statement.get("Resource"));
+      dynamo.forEach(action -> assertTrue(grants.put(action, resource) == null, action));
+    }
+
+    assertEquals(java.util.Set.of("dynamodb:GetItem", "dynamodb:UpdateItem"), grants.keySet());
+    assertEquals(
+        "\"arn:aws:dynamodb:ap-south-1:" + TestApp.ACCOUNT + ":table/burncheck-dev-links\"",
+        grants.get("dynamodb:GetItem"));
+    assertEquals(
+        "\"arn:aws:dynamodb:ap-south-1:" + TestApp.ACCOUNT + ":table/burncheck-dev-scans\"",
+        grants.get("dynamodb:UpdateItem"));
+    grants.values().forEach(resource -> assertFalse(resource.contains("/index/"), resource));
+  }
+
+  @Test
+  void theScanStackImportsNothingFromOtherStacks() throws Exception {
+    String all = new ObjectMapper().writeValueAsString(template.toJSON());
+    assertFalse(all.contains("Fn::ImportValue"), "no cross-stack export may pin the tables");
+  }
+
+  @Test
+  void scannerEnvironmentHoldsNamesAndTimingsOnly() {
+    Map<String, Object> scanner = scannerFunction();
+    @SuppressWarnings("unchecked")
+    Map<String, Object> env =
+        (Map<String, Object>) ((Map<String, Object>) scanner.get("Environment")).get("Variables");
+    int timeout = ((Number) scanner.get("Timeout")).intValue();
+
+    assertEquals("burncheck-dev-links", env.get("LINKS_TABLE"));
+    assertEquals("burncheck-dev-scans", env.get("SCANS_TABLE"));
+    int lease = Integer.parseInt((String) env.get("LEASE_SECONDS"));
+    int budget = Integer.parseInt((String) env.get("SCAN_BUDGET_SECONDS"));
+    assertTrue(lease > timeout, "a live worker must never lose its lease");
+    assertTrue(budget < timeout, "reading must stop before the timeout");
+    assertTrue(budget < 900, "reading must end inside the 15-minute session");
+    assertEquals(
+        java.util.Set.of(
+            "STAGE",
+            "KILL_SWITCH_PARAMETER",
+            "LINKS_TABLE",
+            "SCANS_TABLE",
+            "LEASE_SECONDS",
+            "SCAN_BUDGET_SECONDS"),
+        env.keySet(),
+        "no secret, ExternalId or credential in the environment");
+  }
+
   @Test
   void hardKillSwitchDeniesEverythingAndIsAttachedToNothing() {
     template.resourceCountIs("AWS::IAM::ManagedPolicy", 1);
@@ -118,12 +180,7 @@ class ScanStackTest {
             .filter(p -> "burncheck-dev-scan".equals(p.get("QueueName")))
             .findFirst()
             .orElseThrow();
-    Map<String, Object> scanner =
-        template.findResources("AWS::Lambda::Function").values().stream()
-            .map(ScanStackTest::properties)
-            .filter(p -> "burncheck-dev-scanner".equals(p.get("FunctionName")))
-            .findFirst()
-            .orElseThrow();
+    Map<String, Object> scanner = scannerFunction();
 
     int visibility = ((Number) queue.get("VisibilityTimeout")).intValue();
     int timeout = ((Number) scanner.get("Timeout")).intValue();
@@ -174,6 +231,14 @@ class ScanStackTest {
             0,
             "AlarmActions",
             Match.anyValue()));
+  }
+
+  private Map<String, Object> scannerFunction() {
+    return template.findResources("AWS::Lambda::Function").values().stream()
+        .map(ScanStackTest::properties)
+        .filter(p -> "burncheck-dev-scanner".equals(p.get("FunctionName")))
+        .findFirst()
+        .orElseThrow();
   }
 
   /** Every Allow statement of every inline policy in the stack. */
