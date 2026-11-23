@@ -123,7 +123,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 
 ### Kill switches
 
-- **Soft:** `aws ssm put-parameter --name /burncheck/dev/kill-switch/scanner --value on --overwrite`. Set it back to `off` to resume. The scanner starts honouring it in prompt 9.
+- **Soft:** `aws ssm put-parameter --name /burncheck/dev/kill-switch/scanner --value on --overwrite`. Set it back to `off` to resume. The scanner honours it from prompt 9a: it reads the parameter right before each AssumeRole, and a scan that finds it on ends `BLOCKED`.
 - **Hard:** attach the managed policy `burncheck-dev-scanner-hard-deny` to the role `burncheck-dev-scanner` by hand. CDK creates the policy and never attaches it. The full runbook is prompt 16.
 
 ## Prompt 8: Student role template
@@ -138,7 +138,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
   - Access Analyzer on the deployed policies: zero findings on both
   - a dev administrator with the correct ExternalId gets `AccessDenied` on `sts:AssumeRole`, so the role does not trust the dev account as a whole
 - Not tested yet: a successful AssumeRole. Only the scanner Lambda's role can do it, and the scanner is a stub until prompt 9. That is prompt 9's first real check.
-- The ExternalId is in `.local/test-student-link.env` (git-ignored, owner's machine only). Prompt 9 needs a decision on where the scanner reads it from on dev before any database exists.
+- The ExternalId is in `.local/test-student-link.env` (git-ignored, owner's machine only). Prompt 9 needs a decision on where the scanner reads it from on dev before any database exists. **Decided in prompt 9a:** on the link's `links` item, seeded by `scripts/dev/seed-test-link.sh` (DECISIONS #46).
 
 ## 2026-11-22: DynamoDB tables and the first CI deploy
 
@@ -161,3 +161,36 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
   - `ops`: not touched.
   - `app` and `scan`: **every Lambda got a new code package and a new published version, and the `live` aliases moved.** No IAM, API, queue, alarm or configuration resource changed.
 - **Why the Lambdas were redeployed with no code change:** the deployed zips and a local build differ only in `lib/common.jar`. Every file inside it has the same CRC; only the jar's entry timestamps differ (CI 2026-11-22 11:43:22, local 2026-11-13/14). The outer `lambdaZip` is reproducible (`isPreserveFileTimestamps = false`), but the plain `jar` task of the modules it bundles is not. So every clean build, which is every CI run, makes new asset hashes, and every deploy publishes new versions and takes new SnapStart snapshots. This is harmless but noisy, and it hides real code changes in `cdk diff`. **Fixed (PR #7):** every archive task in `burncheck.java-conventions` now sets `isPreserveFileTimestamps = false` and `isReproducibleFileOrder = true`. CI runs `scripts/check-reproducible-lambdas.sh`, which builds the four Lambda zips twice from clean and fails if any hash differs (it failed on main before the fix). Deploy dev #3 (run 45210594004) published new versions of all five functions one last time; Deploy dev #4 (run 45211923524, same commit `1b292d1`) reported no changes on all five stacks and uploaded no Lambda code.
+
+## Prompt 9a: scan engine core
+
+What is in it, and what is not, is in DECISIONS #46 to #50.
+
+### Proving the scanner on the test-student account (after the PR merges)
+
+1. Before you run Deploy dev, look at `cdk diff burncheck-dev-data burncheck-dev-scan`. Expected:
+   - scan stack: new code, version and alias, two DynamoDB statements, four new environment variables, and the queue visibility timeout going from 660 to 3600
+   - data stack: no change
+   - **no replacement of the `burncheck-dev-scanner` role**
+2. Run **Deploy dev** from `main`.
+3. Positive path. Each script prints only the id it creates.
+   ```bash
+   LINK=$(scripts/dev/seed-test-link.sh)
+   SCAN=$(scripts/dev/enqueue-test-scan.sh "$LINK")
+   scripts/dev/show-test-scan.sh "$SCAN"      # expect COMPLETED or PARTIAL
+   ```
+4. Negative control (required):
+   ```bash
+   BAD=$(scripts/dev/seed-test-link.sh --wrong-external-id)
+   SCAN_BAD=$(scripts/dev/enqueue-test-scan.sh "$BAD")
+   scripts/dev/show-test-scan.sh "$SCAN_BAD"  # expect FAILED, failureReason ACCESS_DENIED
+   ```
+5. Evidence in the test-student account. CloudTrail takes about 5 to 15 minutes to show events:
+   ```bash
+   aws cloudtrail lookup-events --profile burncheck-test-student --region ap-south-1 \
+     --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRole --max-results 10 \
+     --query 'Events[].CloudTrailEvent' --output text \
+     | jq -r '[.eventTime, .requestParameters.roleSessionName, (.errorCode // "OK")] | @tsv'
+   ```
+   Expect one `burncheck-dev-test-student OK` and one `burncheck-dev-test-student AccessDenied`.
+6. Logs: `aws logs tail /aws/lambda/burncheck-dev-scanner --profile burncheck-dev --region ap-south-1 --since 30m`. Lines carry only the scan id, the status and counts, with no ARN, account id or ExternalId.

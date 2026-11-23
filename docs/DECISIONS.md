@@ -77,3 +77,23 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 ## 2026-11-22: deploy role trusts GitHub's immutable OIDC subject
 
 45. **The deploy role's `sub` condition uses GitHub's immutable subject.** The first "Deploy dev" run (2026-11-22, run 45016529994) failed with "Not authorized to perform sts:AssumeRoleWithWebIdentity". CloudTrail showed GitHub sending `repo:vaibhavporwal01@175123863/burncheck@1456253166:ref:refs/heads/main`, because the repo has `use_immutable_subject: true`, while the role expected `repo:vaibhavporwal01/burncheck:ref:refs/heads/main`. The trust now matches the immutable form exactly (still `StringEquals`, no wildcards, main only). It is stricter than the name form: a deleted and re-created repo or account with the same name gets new ids and cannot match. If the repo is ever transferred, update `StageConfig.GITHUB_SUBJECT_PREFIX`. The role cannot fix its own trust, so this change is deployed from a laptop with `cdk deploy burncheck-dev-cicd --exclusively`.
+
+## 2026-11-23: prompt 9a (scan engine core)
+
+46. **The dev test link's ExternalId lives where every link's does: on its `links` item.** SPEC "Data model" and ADR 0004 already store each link's ExternalId on the `links` item, so the dev proof uses that path and no test-only one.
+    - `scripts/dev/seed-test-link.sh` reads `.local/test-student-link.env` and writes the item to `burncheck-dev-links`. The table is KMS-encrypted and has PITR.
+    - The value goes through jq's environment and a mode-600 temp file under `.local/`, deleted on exit. It never appears in argv or output.
+    - At scan time the scanner reads it with `GetItem`, holds it in `ExternalId` (redacted `toString`) and passes it only to `sts:AssumeRole`.
+    - It is in no environment variable, no SSM parameter and no code, so there was no new secret to create. This answers the open question from prompt 8 (NOTES).
+    - The test user is the fixed uid `dev-test-student`, so CloudTrail in the test-student account shows the session `burncheck-dev-test-student`.
+47. **Prompt 9 ships as two PRs.**
+    - 9a (`feat/scan-engine-core`): store items, the lease, kill switch, STS, region fan-out, coverage gaps, the check registry types, 3 checks (root MFA, CloudTrail off, running EC2) and the scanner's DynamoDB grants. It is deployed and proven on the test-student account.
+    - 9b (`feat/scan-checks`): the other 23 checks. No new grants and no infra change: checks use only the assumed student session.
+    - Findings, history, WebSocket progress and link failure strikes are persisted in prompt 12 ("the worker writes results"). Prices are filled in prompt 10.
+48. **A scan is owned through a fenced lease, not a status flip.**
+    - A delivery takes the scan with a conditional `UpdateItem`: `status = QUEUED`, or `RUNNING` with `leaseUntil < now`. It stores a fresh `attemptId` and `leaseUntil = now + timeout + 1 min`.
+    - Every later write by that delivery requires `attemptId = mine`, so a worker whose lease was taken over cannot overwrite the newer attempt.
+    - Temporary failures release the lease (back to `QUEUED`) before asking SQS to retry. A crashed worker's lease simply expires.
+    - This fixes a plan-review bug: with a plain `QUEUED → RUNNING` flip, the retry of a throttled scan would find `RUNNING`, ack, and leave the scan stuck.
+49. **Scan queue visibility timeout is 6× the scanner timeout (60 min)**, per AWS guidance for SQS event sources, pinned by `ScanStackTest`. A retried message therefore reappears after about 60 min, and with 3 receives it reaches the DLQ after about 3 h. The lease (11 min) has always expired by then. Prompt 12 may shorten retries with `ChangeMessageVisibility`, which needs a new grant.
+50. **The scanner's DynamoDB access today is two actions on two tables:** `GetItem` on `links` and `UpdateItem` on `scans`. Table ARNs are built from `Tables` names, not imported across stacks. The rest of ADR 0004's scanner set arrives with prompt 12.
