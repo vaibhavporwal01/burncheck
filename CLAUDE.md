@@ -54,15 +54,17 @@ Layers:
 - Adapters: REST controllers (services/api), AWS SDK clients (scanner), Groq and Bedrock clients (ai), FCM and SES (notifier), DynamoDB repositories (services/store). They implement the ports and hold no business rules. AWS SDK clients live in each service's own adapters, never in services/common.
 - Entry points: Lambda handlers, API Gateway routes, Next.js pages. Keep them thin; they call use cases.
 
-Folder layout:
-- apps/web: Next.js App Router, features grouped by screen, shared UI in components/ui (shadcn primitives) and components/bc (BurnCheck components, per docs/DESIGN.md)
-- services/api, services/scanner, services/ai, services/notifier: each has domain/, application/, adapters/, and entry/ packages
-- services/common: domain types, money, errors, the check registry (names, severities, fix text), and security helpers that do not use AWS. Check implementations stay in services/scanner. Each service keeps its own domain/ package as well.
-- services/store: DynamoDB table definitions and (from prompt 9) Enhanced Client repositories that implement the services' ports. Only adapters and entry may use it, and it uses no service. See docs/adr/0004.
-- buildSrc: Gradle convention plugin for all Java modules
+Folder layout (status as of prompt 8 plus ADR 0004):
+- apps/web: Next.js App Router, features grouped by screen, shared UI in components/ui (shadcn primitives) and components/bc (BurnCheck components, per docs/DESIGN.md). Web-only design rules: apps/web/CLAUDE.md.
+- apps/android: later.
+- services/api, services/scanner, services/ai, services/notifier: each has domain/, application/, adapters/, and entry/ packages. All four are skeletons (layer packages and Lambda entry points). api has no routes until prompt 11 (HTTP and WebSocket), the scanner's SQS entry point fails closed until prompt 9, notifier is a stub until prompt 12, ai a stub until prompt 13.
+- services/common: domain types, money, errors, the check registry (names, severities, fix text), and security helpers that do not use AWS. Check implementations stay in services/scanner. Each service keeps its own domain/ package as well. Packages built but still empty; the ArchUnit layer rules live in its testFixtures.
+- services/store: DynamoDB table definitions (`Tables`, `TableSpec`, `Keys`, built) and, from prompt 9, the Enhanced Client repositories that implement the services' ports. Only adapters and entry may use it, and it uses no service. See docs/adr/0004.
+- buildSrc: Gradle convention plugins, built: java-conventions for all Java modules (every archive is reproducible), lambda-conventions for Lambda packaging.
 - templates/: the read-only CloudFormation role template. Its allowlist test is `ReadOnlyRoleTemplateTest` in services/common (template = SPEC list, no wildcards, trust policy). apps/web/lib/policy.test.ts keeps the generated web copy in step. See templates/README.md.
-- infra/: CDK stacks in Java, synth and diff only until I approve a deploy
-- api/openapi.yaml: the API contract, changed before the code
+- infra/: CDK stacks in Java (cicd, ops, data, scan, app) for the dev stage in ap-south-1. Dev is deployed by the Deploy dev workflow from main, including all 11 DynamoDB tables (the eight user data tables of ADR 0004 plus idempotency, quotas and AI cache). Synth and diff only until I approve a deploy.
+- api/openapi.yaml: the API contract and source of truth for the web and Android clients, changed before the code
+- brand/: logo, favicon and app icons (source of truth)
 
 Rules (enforced by ArchUnit since prompt 7: `LayerRules` in services/common testFixtures, run by each service's `ArchitectureTest`):
 - domain must not depend on application, adapters, or Spring
@@ -70,31 +72,6 @@ Rules (enforced by ArchUnit since prompt 7: `LayerRules` in services/common test
 - services must not import each other's adapters; they share only services/common, services/store (adapters and entry only) or an API contract
 
 Money and time: store cents and UTC instants. Money is formatted for display in the web app and Android, and in notifier templates server-side in USD only.
-
-## Repo layout
-
-```
-burncheck/
-  CLAUDE.md
-  .mcp.json
-  docs/            SPEC.md, DESIGN.md, PROMPTS.md, DECISIONS.md, SECURITY.md, GETTING_STARTED.md, adr/
-  brand/           logo, favicon, app icons (source of truth)
-  scripts/         doctor.sh (dev setup check)
-  api/             openapi.yaml (source of truth for web + android clients)
-  apps/web/        Next.js app
-  apps/android/    later
-  services/
-    api/           Spring Boot REST + WebSocket (skeleton built: layer packages, Lambda entry points, no routes until prompt 11)
-    scanner/       scan workers, checks, pricing (skeleton built: layer packages, SQS entry point that fails closed until prompt 9)
-    ai/            Spring AI service (skeleton built: layer packages, stub Lambda entry point until prompt 13)
-    notifier/      report diff, FCM, SES (skeleton built: layer packages, stub Lambda entry point until prompt 12)
-    common/        domain types, money, errors, check registry (names, severities, fix text), security helpers that do not use AWS (packages built, empty; ArchUnit layer rules in testFixtures)
-    store/         DynamoDB table definitions (Tables, TableSpec, Keys), later the Enhanced Client repositories; only adapters and entry may use it
-  buildSrc/        Gradle convention plugins: java-conventions for all Java modules, lambda-conventions for Lambda packaging (built)
-  infra/           CDK (Java), built: stacks cicd, ops, data, scan, app for the dev stage in ap-south-1. Dev deployed 2026-11-14; the eight user data tables (ADR 0004) await a reviewed diff.
-  templates/       student IAM role CloudFormation template
-  .github/workflows/
-```
 
 ## Commands
 
@@ -116,21 +93,12 @@ burncheck/
 9. **Auth.** Firebase JWT plus App Check on every API call, with HSTS and a strict CSP on the web app.
 10. The 20 loopholes in SPEC "Security review" are acceptance criteria, tracked in `docs/SECURITY.md`. Items 1 to 7 must be closed before any public deploy. Until then, previews are password-protected Amplify branches with mock data only and no backend.
 
-## Design rules
+## Product rules
 
-- Use only the tokens in `docs/DESIGN.md`, through CSS variables. **No raw hex in components.**
-- Look and feel: AWS-console style, dense, calm, navy surfaces. Ember is the brand/action color, Mint means "fixed / saved", severity colors carry meaning only.
-- Avoid the generic AI look: no gradients on surfaces, no glassmorphism, no emoji in the UI, no oversized rounded cards.
-- Numbers (money, counts, ARNs, regions) use Geist Mono with `tabular-nums`.
-- Every screen must work in both dark and light, at 1280px and 1440px wide, and be keyboard accessible (WCAG AA).
-- Money:
-  - Store and compute in integer USD cents; never use floats for money.
-  - Compute totals from cents; round only for display.
-  - USD is the default display. INR is display-only, uses the cached daily rate, and is labelled an estimate. Use the shared `formatMoney(cents, currency, rate?)` helper (rate required only for INR; rules and test cases in DESIGN.md 1b), never ad-hoc formatting.
-- Logo and icons come from `brand/` (see DESIGN.md 1a). Don't redraw them.
-- Quick Ask is global: the launcher appears on every signed-in screen, and Ctrl/Cmd+J opens it from anywhere. See DESIGN.md.
 - No chat streaming in v1: show a "thinking" state, then render the full answer.
 - A finding becomes Fixed only through "I fixed it, re-check". There is no unverified "mark fixed".
+
+Web design rules (tokens, look and feel, money display, Quick Ask) live in `apps/web/CLAUDE.md`.
 
 ## How to work
 
