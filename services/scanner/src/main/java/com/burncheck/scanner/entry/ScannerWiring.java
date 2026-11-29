@@ -64,7 +64,7 @@ final class ScannerWiring {
             sts,
             (session, target) ->
                 new AwsAccountReader(
-                    new SessionClients(session),
+                    new SessionClients(session, target.accountId()),
                     target.accountId(),
                     Collectors.GLOBAL,
                     Collectors.REGIONAL,

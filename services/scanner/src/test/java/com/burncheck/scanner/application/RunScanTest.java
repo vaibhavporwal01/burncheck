@@ -300,7 +300,7 @@ class RunScanTest {
 
   private static Ec2Instance instance(String id, String state) {
     return new Ec2Instance(
-        "ap-south-1", id, UntrustedText.of("box"), "t3.micro", state, Optional.empty());
+        "ap-south-1", id, UntrustedText.of("box"), "t3.micro", state, Optional.empty(), List.of());
   }
 
   static final class MutableClock extends Clock {

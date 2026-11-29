@@ -8,6 +8,7 @@ import com.burncheck.scanner.domain.inventory.ResourceKind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import software.amazon.awssdk.services.ec2.model.GroupIdentifier;
 import software.amazon.awssdk.services.ec2.model.Instance;
 import software.amazon.awssdk.services.ec2.model.Tag;
 
@@ -44,6 +45,7 @@ public final class Ec2InstanceCollector implements Collector<Ec2Instance> {
         UntrustedText.of(name),
         instance.instanceTypeAsString(),
         instance.state() == null ? "unknown" : instance.state().nameAsString(),
-        Optional.ofNullable(instance.launchTime()));
+        Optional.ofNullable(instance.launchTime()),
+        instance.securityGroups().stream().map(GroupIdentifier::groupId).toList());
   }
 }

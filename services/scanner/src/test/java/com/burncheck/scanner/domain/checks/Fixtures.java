@@ -25,6 +25,7 @@ final class Fixtures {
         UntrustedText.of("name-of-" + id),
         "t3.micro",
         state,
-        Optional.of(Instant.parse("2026-11-01T00:00:00Z")));
+        Optional.of(Instant.parse("2026-11-01T00:00:00Z")),
+        List.of());
   }
 }
