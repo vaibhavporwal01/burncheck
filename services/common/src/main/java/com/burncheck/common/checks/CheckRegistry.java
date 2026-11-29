@@ -17,7 +17,11 @@ import java.util.stream.Stream;
  */
 public final class CheckRegistry {
 
-  public static final int VERSION = 1;
+  /**
+   * 1: prompt 9a (root-mfa, cloudtrail-off, ec2-running). 2: prompt 9b (root-mfa severity per
+   * DECISIONS #51, 22 more checks, planned new-region-resources).
+   */
+  public static final int VERSION = 2;
 
   /** Student-role actions the scan engine itself uses, outside any check. */
   public static final Set<String> ENGINE_ACTIONS = Set.of("ec2:DescribeRegions");
