@@ -4,10 +4,13 @@
 # an out-of-memory can be read from the log (docs/NOTES.md, Deploy dev run 46280683265).
 #
 # The heap goes in $GRADLE_USER_HOME/gradle.properties, which takes precedence over the project's
-# gradle.properties (-Xmx2g for local machines). GitHub's ubuntu-latest runner has 4 CPUs and 16 GB.
+# gradle.properties. GitHub's ubuntu-latest runner here has 2 CPUs and about 8 GB (CI run
+# 46299906533). The Kotlin compile daemon inherits this heap, and test JVMs, the CDK app's JVM and
+# jsii's Node share the same memory, so the daemon gets 2 GiB, not more: a bigger heap could push the
+# runner into swap, which looks exactly like a silent hang.
 set -euo pipefail
 
-GRADLE_CI_JVMARGS="${GRADLE_CI_JVMARGS:--Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8}"
+GRADLE_CI_JVMARGS="${GRADLE_CI_JVMARGS:--Xmx2g -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8}"
 
 echo "== Runner"
 echo "cpus: $(nproc)"
