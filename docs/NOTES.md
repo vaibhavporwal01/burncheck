@@ -185,12 +185,61 @@ What is in it, and what is not, is in DECISIONS #46 to #50.
    SCAN_BAD=$(scripts/dev/enqueue-test-scan.sh "$BAD")
    scripts/dev/show-test-scan.sh "$SCAN_BAD"  # expect FAILED, failureReason ACCESS_DENIED
    ```
-5. Evidence in the test-student account. CloudTrail takes about 5 to 15 minutes to show events:
+5. CloudTrail evidence. CloudTrail takes about 5 to 15 minutes to show events. Run this once with `--profile burncheck-test-student` and once with `--profile burncheck-dev`:
    ```bash
    aws cloudtrail lookup-events --profile burncheck-test-student --region ap-south-1 \
-     --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRole --max-results 10 \
+     --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRole --max-results 50 \
      --query 'Events[].CloudTrailEvent' --output text \
-     | jq -r '[.eventTime, .requestParameters.roleSessionName, (.errorCode // "OK")] | @tsv'
+     | jq -r '[.eventTime, (.requestParameters.roleSessionName // "-"), (.errorCode // "OK")] | @tsv'
    ```
-   Expect one `burncheck-dev-test-student OK` and one `burncheck-dev-test-student AccessDenied`.
+   - test-student: expect one `burncheck-dev-test-student OK` only.
+   - dev: expect that same `OK`, plus one `-  AccessDenied` at the negative control's time. A denied cross-account `AssumeRole` is logged only in the caller's account, and with no request parameters (see the 2026-11-23 proof below).
 6. Logs: `aws logs tail /aws/lambda/burncheck-dev-scanner --profile burncheck-dev --region ap-south-1 --since 30m`. Lines carry only the scan id, the status and counts, with no ARN, account id or ExternalId.
+
+### Proven on dev (2026-11-23)
+
+Deploy dev run 45237029258 ran from `main` at `02b30eb` (the PR #10 merge), 18:18 to 18:28 UTC, and succeeded. Read-only checks afterwards:
+- `burncheck-dev-scan` is `UPDATE_COMPLETE`.
+- The scanner's `live` alias points at version 4: Active, 600 s timeout.
+- The environment is `STAGE`, `KILL_SWITCH_PARAMETER`, `LINKS_TABLE`, `SCANS_TABLE`, `LEASE_SECONDS` and `SCAN_BUDGET_SECONDS`.
+- The queue visibility timeout is 3600 s.
+- The role has the two new statements: `ReadLinkForScan` (`dynamodb:GetItem`) and `LeaseAndFinishScan` (`dynamodb:UpdateItem`).
+
+Both scans were queued at 18:33:09 UTC with the runbook scripts. The fixed test uid is `dev-test-student`.
+
+| | Positive | Negative control |
+|---|---|---|
+| Link | `19b75aec-…` (real ExternalId) | `a44cc08e-…` (`--wrong-external-id`, a random 48-character value) |
+| Scan | `ac82622e-3c02-4d7f-b542-833d3ec4562a` | `eb89163f-4eaf-4c3f-82af-7958e89c8632` |
+| Final status | `COMPLETED` | `FAILED`, `failureReason` `ACCESS_DENIED` |
+| Findings | 2: CRITICAL 1, HIGH 1 | 0 |
+| Coverage gaps | 0 (17 enabled regions plus the 2 global collectors) | 0 |
+| Started → finished (scan item) | 18:33:09.912 → 18:33:21.735 (11.8 s) | 18:33:11.190 → 18:33:12.848 (1.7 s) |
+| Lambda duration / billed | 12 229 ms / 12 407 ms | 2 019 ms / 2 161 ms |
+| SnapStart restore | 480 ms | 468 ms |
+| Max memory | 277 MB of 1024 MB | 193 MB |
+| `checkRegistryVersion` | 1 | 1 |
+
+- **Which findings.** The scan stores counts only; findings are persisted from prompt 12. Each severity belongs to exactly one of the three checks, so the two findings are:
+  - CRITICAL is `root-mfa`, the only CRITICAL check. `GetAccountSummary` reports `AccountMFAEnabled: 0` on the test-student account. That account is an Organizations member, so root may have no password at all, which this check cannot see (DECISIONS #51).
+  - HIGH is `cloudtrail-off`, the only HIGH check. No trail is logging in the test-student account.
+  - No MEDIUM finding, so no running EC2 instances.
+- **CloudTrail, `AssumeRole` events:**
+
+  | Time (UTC) | Account | Session | Duration | Result | Caller |
+  |---|---|---|---|---|---|
+  | 18:33:11 | test-student (role owner) and dev (caller) | `burncheck-dev-test-student` | 900 s | OK | `burncheck-dev-scanner` |
+  | 18:33:12 | dev (caller) only | not recorded | not recorded | `AccessDenied` | `burncheck-dev-scanner` |
+
+  - **The denied call** (checked 2026-11-29 in CloudTrail event history, ap-south-1 and us-east-1 in both accounts). It is in the dev account only, in ap-south-1. The `errorMessage` says the scanner role is not authorized to perform `sts:AssumeRole` on `BurnCheckReadOnly-dev-test-student`. That is the trust policy's ExternalId condition rejecting the wrong value.
+    - `requestParameters`, `responseElements` and `sharedEventID` are all null, so CloudTrail does not record the session name or the duration for a denied call.
+    - The test-student account (the role owner) has no event for it. Its only `AssumeRole` in the window is the 18:33:11 success, which shares `sharedEventID` `9f866a15…` with the dev-side record. For a denied cross-account `AssumeRole`, only the caller's account gets the event, so the role owner would see no trace of a wrong-ExternalId attempt.
+- **Log check.** I read every line of `/aws/lambda/burncheck-dev-scanner` from the deploy to the end of both scans (22 lines). Our lines carry only the scan id, the status and counts:
+  - `scan eb89163f…: FAILED (ACCESS_DENIED): findings=0 bySeverity={} gaps=0`
+  - `scan ac82622e…: COMPLETED: findings=2 bySeverity={CRITICAL=1, HIGH=1} gaps=0`
+
+  Grepping the log found no test-student account id (0), no ExternalId (0, checked against `.local` without printing it), and no ARN apart from the Lambda runtime version ARN on the platform's `INIT_START`/`RESTORE_START` lines.
+- **The SLF4J notice.** At init the log shows `SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder" … Defaulting to no-operation (NOP) logger implementation`, twice, once per concurrent init.
+  - The AWS SDK and Apache `httpclient5` log through `slf4j-api` 1.7.36, and the package has no SLF4J binding. SLF4J therefore drops their log output, which is harmless: our own lines go to stdout.
+  - It also showed that SDK 2.59's default HTTP client, `apache5-client` (with `httpclient5` and `httpcore5`), was bundled. The exclusions removed only the older `apache-client` and Netty. Every client is set to url-connection explicitly, so Apache 5 is unused weight.
+  - Fixed in a separate PR: exclude `apache5-client`, add `slf4j-nop` so the notice goes away, and add a test that no Apache or Netty HTTP client ships in a Lambda zip.
