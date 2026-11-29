@@ -141,3 +141,12 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 58. **Log groups that never expire are one finding per region, not per group.** Lambda and other services create many groups; hundreds of LOW findings would bury everything else. Evidence has the count and stored bytes.
 59. **Resource names are never evidence.** Names are set by whoever controls the account, so they reach findings only as the cleaned display name (`UntrustedText`). Fix steps use `<name>` for it, `<region>` for the region, and any other placeholder maps to an evidence key (`<instance-id>` from `instanceId`; `FixSteps`). Every check test asserts its placeholders resolve, which removed three CLI lines that could never be filled (old key id, log group name, CloudTrail trail name).
 60. **ArchUnit does not resolve third-party classes from the classpath** (`archunit.properties` in the shared fixtures). The layer rules match package names only. Resolving pulled in thousands of SDK model classes and ran the scanner's test JVM out of heap. `LayerRulesTest` still catches Spring, AWS SDK, Lambda and JPA use from domain.
+
+## 2026-11-30: deploy workflow builds once and fails per step
+
+61. **Deploy dev builds once, synthesizes once, and gives each step its own timeout.**
+    - The steps are: Gradle build (tests and Lambda zips, 12 min), `cdk synth --verbose` to `cdk.out` (5 min), `cdk diff --app cdk.out` (5 min), `cdk deploy --app cdk.out --progress events` (20 min). The job limit is 50 min.
+    - Diff and deploy read the synthesized assembly, so the CDK app runs once and diff shows exactly what deploy applies. Before, each `cdk` command re-ran the app through Gradle.
+    - The app's Gradle call no longer uses `-q`, so synth logs show Gradle's tasks. A hang now fails in its own step with a log, instead of silently using the whole job (NOTES, run 46280683265).
+    - `scripts/ci/gradle-setup.sh` prints the runner's CPU, memory and disk. It sets the Gradle daemon heap for CI (`-Xmx4g`, metaspace 1 GiB, heap dump on OOM) in the Gradle user home, which overrides the project's `-Xmx2g` for local machines. It then prints the heap the daemon actually got.
+    - The regular CI job runs the same CLI synth with a placeholder account (`000000000000`) and no AWS credentials. A synth that breaks or hangs on a GitHub runner then shows up on the PR, not at deploy time.
