@@ -49,7 +49,9 @@ class RunScanTest {
   private static final Duration LEASE = Duration.ofMinutes(11);
   private static final Duration BUDGET = Duration.ofMinutes(8);
 
-  private final MutableClock clock = new MutableClock(Instant.parse("2026-11-23T10:00:00Z"));
+  private static final Instant START = Instant.parse("2026-11-23T10:00:00Z");
+
+  private final MutableClock clock = new MutableClock(START);
   private final InMemoryScanLease leases = new InMemoryScanLease();
   private final List<String> calls = new ArrayList<>();
   private final List<String> logLines = new ArrayList<>();
@@ -60,7 +62,7 @@ class RunScanTest {
   private Boolean killSwitchOff = true;
   private final Deque<RuntimeException> assumeFailures = new ArrayDeque<>();
   private Inventory inventory =
-      Inventory.builder(ACCOUNT, List.of("ap-south-1"))
+      Inventory.builder(ACCOUNT, List.of("ap-south-1"), START)
           .add(Kinds.EC2_INSTANCES, List.of(instance("i-1", "running")))
           .build();
 
@@ -205,7 +207,7 @@ class RunScanTest {
   void coverageGapsMakeTheScanPartialNotFailed() {
     leases.queue(REQUEST);
     inventory =
-        Inventory.builder(ACCOUNT, List.of("ap-south-1", "eu-west-1"))
+        Inventory.builder(ACCOUNT, List.of("ap-south-1", "eu-west-1"), START)
             .add(Kinds.EC2_INSTANCES, List.of(instance("i-1", "running")))
             .gap(new CoverageGap("eu-west-1", "ec2", CoverageGap.Reason.THROTTLED))
             .build();

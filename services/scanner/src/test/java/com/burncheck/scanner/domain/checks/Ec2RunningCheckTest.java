@@ -26,6 +26,7 @@ class Ec2RunningCheckTest {
                 .build());
 
     assertEquals(2, findings.size());
+    FixPlaceholders.assertResolvable(findings);
     Finding first = findings.get(0);
     assertEquals("arn:aws:ec2:ap-south-1:111122223333:instance/i-1", first.resourceKey());
     assertEquals("ap-south-1", first.region());

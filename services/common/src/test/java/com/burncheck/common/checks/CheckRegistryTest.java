@@ -61,4 +61,26 @@ class CheckRegistryTest {
   void everyUsualSeverityIsOneOfTheCheckSeverities() {
     CheckRegistry.ALL.forEach(c -> assertTrue(c.severities().contains(c.severity()), c.id()));
   }
+
+  /** SPEC "Scan checks (26)": 25 run now; never-used regions waits for scan history (prompt 12). */
+  @Test
+  void specHas26Checks25ActiveAnd1Planned() {
+    assertEquals(26, CheckRegistry.ALL.size());
+    assertEquals(25, CheckRegistry.ACTIVE.size());
+    assertEquals(
+        List.of(CheckRegistry.NEW_REGION_RESOURCES),
+        CheckRegistry.ALL.stream().filter(c -> c.status() == CheckStatus.PLANNED).toList());
+  }
+
+  @Test
+  void specCategoryCounts() {
+    assertEquals(8, count(CheckCategory.SECURITY));
+    assertEquals(3, count(CheckCategory.BILLING_SETUP));
+    assertEquals(14, count(CheckCategory.CREDIT_BURNER));
+    assertEquals(1, count(CheckCategory.ANOMALY));
+  }
+
+  private static long count(CheckCategory category) {
+    return CheckRegistry.ALL.stream().filter(c -> c.category() == category).count();
+  }
 }

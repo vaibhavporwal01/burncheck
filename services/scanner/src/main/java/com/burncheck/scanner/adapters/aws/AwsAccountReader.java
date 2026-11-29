@@ -62,7 +62,7 @@ public final class AwsAccountReader implements AccountReader {
   @Override
   public Inventory read(Instant deadline) {
     List<String> regions = enabledRegions();
-    Inventory.Builder inventory = Inventory.builder(accountId, regions);
+    Inventory.Builder inventory = Inventory.builder(accountId, regions, clock.instant());
 
     List<Task<?>> tasks = new ArrayList<>();
     global.forEach(c -> tasks.add(new Task<>(c, CONTROL_REGION, CoverageGap.GLOBAL)));

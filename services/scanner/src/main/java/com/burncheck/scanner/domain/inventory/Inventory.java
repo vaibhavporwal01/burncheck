@@ -1,6 +1,7 @@
 package com.burncheck.scanner.domain.inventory;
 
 import com.burncheck.scanner.domain.CoverageGap;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -21,6 +22,7 @@ public final class Inventory {
 
   private final String accountId;
   private final List<String> regions;
+  private final Instant readAt;
   private final Map<ResourceKind<?>, List<Object>> items;
   private final Set<ResourceKind<?>> collected;
   private final List<CoverageGap> gaps;
@@ -28,6 +30,7 @@ public final class Inventory {
   private Inventory(Builder builder) {
     this.accountId = builder.accountId;
     this.regions = List.copyOf(builder.regions);
+    this.readAt = builder.readAt;
     Map<ResourceKind<?>, List<Object>> copy = new HashMap<>();
     builder.items.forEach((kind, list) -> copy.put(kind, List.copyOf(list)));
     this.items = Map.copyOf(copy);
@@ -35,12 +38,21 @@ public final class Inventory {
     this.gaps = List.copyOf(builder.gaps);
   }
 
-  public static Builder builder(String accountId, List<String> regions) {
-    return new Builder(accountId, regions);
+  /**
+   * @param readAt when the account was read; checks that depend on age (old keys, old snapshots,
+   *     plan expiry) measure from here, so they stay pure and testable
+   */
+  public static Builder builder(String accountId, List<String> regions, Instant readAt) {
+    return new Builder(accountId, regions, readAt);
   }
 
   public String accountId() {
     return accountId;
+  }
+
+  /** When the account was read. */
+  public Instant readAt() {
+    return readAt;
   }
 
   /** The enabled regions this scan covered. */
@@ -66,13 +78,15 @@ public final class Inventory {
   public static final class Builder {
     private final String accountId;
     private final List<String> regions;
+    private final Instant readAt;
     private final Map<ResourceKind<?>, List<Object>> items = new HashMap<>();
     private final Set<ResourceKind<?>> collected = new HashSet<>();
     private final List<CoverageGap> gaps = new ArrayList<>();
 
-    private Builder(String accountId, List<String> regions) {
+    private Builder(String accountId, List<String> regions, Instant readAt) {
       this.accountId = Objects.requireNonNull(accountId);
       this.regions = List.copyOf(regions);
+      this.readAt = Objects.requireNonNull(readAt);
     }
 
     public synchronized <T> Builder add(ResourceKind<T> kind, List<? extends T> found) {

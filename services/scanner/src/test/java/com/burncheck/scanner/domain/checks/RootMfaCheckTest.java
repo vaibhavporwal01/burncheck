@@ -23,6 +23,7 @@ class RootMfaCheckTest {
                 .build());
     assertEquals(1, findings.size());
     assertEquals(Severity.HIGH, findings.get(0).severity());
+    FixPlaceholders.assertResolvable(findings);
     assertEquals("arn:aws:iam::111122223333:root", findings.get(0).resourceKey());
     assertEquals("false", findings.get(0).evidence().get("rootAccessKeysPresent"));
   }
