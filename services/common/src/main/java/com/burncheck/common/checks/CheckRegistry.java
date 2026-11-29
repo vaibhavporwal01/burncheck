@@ -69,7 +69,35 @@ public final class CheckRegistry {
               List.of("aws ec2 stop-instances --region <region> --instance-ids <instance-id>")),
           "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Stop_Start.html");
 
-  public static final List<CheckDefinition> ALL = List.of(ROOT_MFA, CLOUDTRAIL_OFF, EC2_RUNNING);
+  /**
+   * Planned for prompt 12: "never used" needs the account's scan history, which is persisted from
+   * then. Registered now so SPEC's 26 checks and their permissions are all accounted for.
+   */
+  public static final CheckDefinition NEW_REGION_RESOURCES =
+      new CheckDefinition(
+          "new-region-resources",
+          "Resources in a region this account has never used",
+          CheckCategory.ANOMALY,
+          Severity.HIGH,
+          Set.of(Severity.HIGH),
+          CheckStatus.PLANNED,
+          Set.of("tag:GetResources"),
+          new FixSteps(
+              List.of(
+                  "Open the console in region <region> and check each listed resource.",
+                  "If you did not create it, treat the account as compromised: rotate every access"
+                      + " key and check IAM for users or roles you do not recognise.",
+                  "Delete the resources you do not need."),
+              List.of()),
+          "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html");
+
+  /** Every registered check, active and planned, in SPEC order. */
+  public static final List<CheckDefinition> ALL =
+      List.of(ROOT_MFA, CLOUDTRAIL_OFF, EC2_RUNNING, NEW_REGION_RESOURCES);
+
+  /** The checks the engine runs, in registry order. */
+  public static final List<CheckDefinition> ACTIVE =
+      ALL.stream().filter(CheckDefinition::active).toList();
 
   private static final Map<String, CheckDefinition> BY_ID =
       ALL.stream().collect(Collectors.toUnmodifiableMap(CheckDefinition::id, Function.identity()));
@@ -80,7 +108,7 @@ public final class CheckRegistry {
     return Optional.ofNullable(BY_ID.get(id));
   }
 
-  /** Every student-role action BurnCheck uses: the engine's plus each check's. */
+  /** Every student-role action BurnCheck uses: the engine's plus each check's, planned included. */
   public static Set<String> allActions() {
     return Stream.concat(
             ENGINE_ACTIONS.stream(), ALL.stream().flatMap(c -> c.requiredActions().stream()))

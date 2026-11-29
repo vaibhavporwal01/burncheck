@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 class ChecksTest {
 
   @Test
-  void exactlyOneImplementationPerRegistryEntryInRegistryOrder() {
+  void exactlyOneImplementationPerActiveRegistryEntryInRegistryOrder() {
     List<CheckDefinition> implemented = Checks.ALL.stream().map(Check::definition).toList();
-    assertEquals(CheckRegistry.ALL, implemented);
+    assertEquals(CheckRegistry.ACTIVE, implemented);
   }
 }
