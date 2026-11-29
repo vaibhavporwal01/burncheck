@@ -266,6 +266,56 @@ Follow the 9a runbook above (steps 1 to 6). Expected on the test-student account
 
 Record the results here in the next code PR.
 
+### Proven on dev (2026-11-29, 9b)
+
+**Deploy dev run 46301779732** ran from `main` at `0ef62b0` (PR #13 plus the split workflow from #14), 19:35:45 to 19:43:51 UTC, and succeeded.
+- Step times: CDK CLI 2 s, runner and heap 42 s, Gradle build 61 s, synth 7 s, diff 90 s, deploy 255 s.
+- The runner had 4 CPUs and about 16 GB. The Gradle daemon heap was 2 GiB, and 7.6 GB was free after the build.
+- Diff: 3 stacks unchanged, `scan` and `app` changed. Deploy: about 10 s each for cicd, ops and data, about 80 s each for app and scan.
+- The scanner's `live` alias points at version 5: 91,059,895 bytes, identical to the local reproducible 9b zip. SnapStart is On.
+
+Both scans were queued at 20:10:29 UTC with the runbook scripts.
+
+| | Positive | Negative control |
+|---|---|---|
+| Scan | `94dc9fd7-5930-4634-a8e2-1d31600887f9` | `d890f066-84b2-460f-a0f6-3f70b015c631` |
+| Final status | `COMPLETED` | `FAILED`, `ACCESS_DENIED` |
+| Findings | 4: HIGH 2, MEDIUM 2 | 0 |
+| Coverage gaps | 0 | 0 |
+| Coverage notes | 4 (the 3 fixed ones and `promo-credits-not-checked`) | none |
+| `checkRegistryVersion` | 2 | 2 |
+| Started → finished (scan item) | 20:10:33.1 → 20:11:19.7 (46.6 s) | 20:10:34.1 → 20:10:35.6 (1.5 s) |
+| Lambda duration / billed | 47 215 ms / 47 389 ms | 1 800 ms / 1 960 ms |
+| SnapStart restore | 704 ms | 561 ms |
+| Max memory | 465 MB of 1024 MB | 206 MB |
+
+**Compared with 9a (2026-11-23)** on the same account, which has no running resources:
+
+| | 9a | 9b |
+|---|---|---|
+| Scan duration | 12.2 s | 47.2 s (3.9×) |
+| Restore | 480 ms | 704 ms |
+| Max memory | 277 MB | 465 MB |
+| Snapshot init at publish | 0.8 to 1.0 s | 2.8 to 3.1 s |
+
+- **Why the scan takes longer.** Regional collectors went from 1 to 15 across 17 regions, and global collectors from 2 to 8: about 263 reads. `AwsAccountReader` runs at most 8 at once (`MAX_PARALLEL`), and each read opens a new client and TLS connection per service and region. At roughly 1.4 s per read, that is about 33 rounds, close to the 47 s measured.
+  - This is well within the 600 s timeout and the scan budget.
+  - If scans of accounts with real resources get slow, the lever is `MAX_PARALLEL`, not memory. Memory peaked at 465 of 1024 MB. That is a later change, not done here.
+- **Which findings.** The scan stores counts only until prompt 12, so I read the same data with a read-only session in the test-student account:
+  - `root-mfa` HIGH: MFA 0 and root keys 0, so HIGH, not CRITICAL (DECISIONS #51).
+  - `cloudtrail-off` HIGH: 0 trails.
+  - `budget-missing` MEDIUM: 0 budgets.
+  - `billing-alarm-missing` MEDIUM: 0 `EstimatedCharges` alarms in us-east-1.
+  - The account has 0 IAM users and no running resources, so no other check can fire. The counts match exactly.
+- **Why the promo-credits note.** `GetAccountPlanState` returns `ResourceNotFoundException` ("Missing data for account") for this Organizations member account. The collector records plan NONE, so `credits-runway` does not run and the note is attached (DECISIONS #56).
+- **CloudTrail, `AssumeRole` by the scanner:**
+  - test-student: one event, 20:10:34, `burncheck-dev-test-student`, 900 s, OK.
+  - dev: that same OK, plus 20:10:35 `AccessDenied` with no request parameters. That matches the 9a finding that a denied cross-account call is logged only in the caller's account.
+- **Log check.** All 40 lines from the last hour: 0 account ids (either account), 0 twelve-digit numbers, 0 ARNs outside the platform's `INIT_START`/`RESTORE_START` lines, and 0 matches for the ExternalId (checked against `.local` without printing it).
+  - Our lines: `scan 94dc9fd7…: COMPLETED: findings=4 bySeverity={HIGH=2, MEDIUM=2} gaps=0 notes=4` and `scan d890f066…: FAILED (ACCESS_DENIED): findings=0 bySeverity={} gaps=0 notes=0`.
+  - **No SLF4J notice**, which confirms the PR #12 fix on a deployed Lambda.
+- `show-test-scan.sh` did not print `coverageNotes`; it does now.
+
 ### Deploy dev run 46280683265 (e2a100c, 2026-11-29): cancelled at the 30-minute job limit
 
 - **Where it stopped.** The build and tests passed in 2m21s. Then `cdk diff` printed nothing for 27.5 minutes until the job was cancelled, and Deploy was skipped. Java and Node processes were still running at cleanup, so the CDK app (synth) hung before any AWS call. In the last good run (Nov 23), synth took about 18 s.
