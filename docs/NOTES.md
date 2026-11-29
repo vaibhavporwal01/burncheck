@@ -266,6 +266,16 @@ Follow the 9a runbook above (steps 1 to 6). Expected on the test-student account
 
 Record the results here in the next code PR.
 
+### Deploy dev run 46280683265 (e2a100c, 2026-11-29): cancelled at the 30-minute job limit
+
+- **Where it stopped.** The build and tests passed in 2m21s. Then `cdk diff` printed nothing for 27.5 minutes until the job was cancelled, and Deploy was skipped. Java and Node processes were still running at cleanup, so the CDK app (synth) hung before any AWS call. In the last good run (Nov 23), synth took about 18 s.
+- **Nothing changed on dev.** All five stacks are `*_COMPLETE` (last updated Nov 22 to 23) with no change sets. The scanner's `live` alias still points at version 4, the 9a code, with SnapStart On and init 0.8 to 1.0 s.
+- **Not reproduced.** The same commit synthesizes all stacks locally in 2 to 5 s, and the workflow and `infra/` had not changed since the good run.
+- **What changed so the next run shows where it stops** (DECISIONS #61):
+  - Runner CPU, memory and disk, plus the Gradle daemon's real heap, are printed first. CI pins the daemon heap at 2 GiB: the runner has 2 CPUs and about 8 GB.
+  - Each step has its own timeout, and synth runs verbose, without `-q` on the Gradle call.
+  - The regular CI job runs the same CLI synth on every code PR.
+
 ## Carried to prompt 16 (production)
 
 - **Old Claude co-author trailers.** 4 commits on `main` from 2026-11-13 end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`: `7a03ebc`, `8f416a8`, `1b03784` and `53816e9`. Attribution has been off since later that day (`.claude/settings.json`).
