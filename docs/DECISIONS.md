@@ -120,3 +120,24 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
     - `slf4j-nop` instead of `slf4j-simple`: our own lines already go to stdout in a fixed, redacted format (CLAUDE.md rule 4). SDK debug and warning output could carry request details we have not reviewed, so dropping it is the safe default. If we ever need SDK logs to debug something, switch to `slf4j-simple` at WARN on purpose.
     - The nop version must match the SDK's `slf4j-api` line: 1.7.x looks for `StaticLoggerBinder`, and a 2.x binding is invisible to it. The pin and that comment are in `gradle/libs.versions.toml`.
     - The api Lambda is unaffected: Spring Boot brings logback with `slf4j-api` 2.x.
+
+## 2026-11-29: prompt 9b (the remaining checks)
+
+53. **A check can report more than one severity, and a check can be planned.**
+    - `CheckDefinition` has a usual severity plus the set a finding may have. `Findings.of` refuses any other severity, so a check cannot drift from its registry entry.
+    - `root-mfa` is built as #51 planned: "Root user MFA not confirmed", HIGH, with a verify step first, and CRITICAL when `AccountAccessKeysPresent` is 1.
+    - `CheckStatus.PLANNED` checks are registered (their permissions stay checked against the template) but not run. `CheckRegistry.VERSION` is 2.
+54. **`iam-user-mfa` is "IAM user MFA not confirmed", MEDIUM, with a verify step.** It has the same blind spot as #51: without `iam:GetLoginProfile` (not in the allowlist, and not added) a console user and a keys-only user look the same. No new permission.
+55. **Never-used regions (`new-region-resources`) is PLANNED until prompt 12.** "Never used" needs the account's scan history, which is persisted from prompt 12. The registry holds all 26 SPEC checks: 25 active and 1 planned (`CheckRegistryTest`). The landing page still says "26 checks" (NOTES, carried to prompt 16).
+56. **`credits-runway` reads the Free plan only, by expiry date.**
+    - HIGH when the plan is `EXPIRED` or ends within 7 days, MEDIUM within 14 days, otherwise no finding. These match SPEC's runway card (amber at 14 days, red at 7). There are no dollar thresholds: without a burn rate, "$5 left" says nothing.
+    - Evidence carries remaining credits as exact USD cents (BigDecimal from the API's double, USD only) and the expiry date. The projected run-out date comes with pricing in prompt 10.
+    - The AWS docs do not say whether `GetAccountPlanState` reports promotional credits. Free plan accounts cannot have them, and paid-plan promo credits need Billing or Cost Explorer access that the role does not have. So paid-plan accounts are not checked and get a coverage note (#57).
+57. **Known limits are coverage notes, shown with the scan results.** A note is a fixed limit of a check; unlike a gap it never makes a scan PARTIAL. They are in `CheckRegistry.NOT_CHECKED`, stored as ids on the scan item (`coverageNotes`) and returned as `Report.notChecked`.
+    - `s3-acl-not-checked`: public access granted only through bucket ACLs is not checked (needs `s3:GetBucketAcl`). New buckets have ACLs off by default.
+    - `elasticache-serverless-not-checked`: only node-based clusters are listed (`DescribeCacheClusters`).
+    - `eks-opensearch-count-only`: EKS clusters and OpenSearch domains are found and counted, not inspected (`List*` only).
+    - `promo-credits-not-checked`: added only when the account is not on the Free plan or its plan could not be read.
+58. **Log groups that never expire are one finding per region, not per group.** Lambda and other services create many groups; hundreds of LOW findings would bury everything else. Evidence has the count and stored bytes.
+59. **Resource names are never evidence.** Names are set by whoever controls the account, so they reach findings only as the cleaned display name (`UntrustedText`). Fix steps use `<name>` for it, `<region>` for the region, and any other placeholder maps to an evidence key (`<instance-id>` from `instanceId`; `FixSteps`). Every check test asserts its placeholders resolve, which removed three CLI lines that could never be filled (old key id, log group name, CloudTrail trail name).
+60. **ArchUnit does not resolve third-party classes from the classpath** (`archunit.properties` in the shared fixtures). The layer rules match package names only. Resolving pulled in thousands of SDK model classes and ran the scanner's test JVM out of heap. `LayerRulesTest` still catches Spring, AWS SDK, Lambda and JPA use from domain.
