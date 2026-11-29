@@ -97,3 +97,17 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
     - This fixes a plan-review bug: with a plain `QUEUED → RUNNING` flip, the retry of a throttled scan would find `RUNNING`, ack, and leave the scan stuck.
 49. **Scan queue visibility timeout is 6× the scanner timeout (60 min)**, per AWS guidance for SQS event sources, pinned by `ScanStackTest`. A retried message therefore reappears after about 60 min, and with 3 receives it reaches the DLQ after about 3 h. The lease (11 min) has always expired by then. Prompt 12 may shorten retries with `ChangeMessageVisibility`, which needs a new grant.
 50. **The scanner's DynamoDB access today is two actions on two tables:** `GetItem` on `links` and `UpdateItem` on `scans`. Table ARNs are built from `Tables` names, not imported across stacks. The rest of ADR 0004's scanner set arrives with prompt 12.
+
+## 2026-11-23: prompt 9a proof on dev
+
+51. **`root-mfa` cannot tell "root has no password" from "root has a password but no MFA".**
+    - `iam:GetAccountSummary` reports only `AccountMFAEnabled`, `AccountAccessKeysPresent` and `AccountSigningCertificatesPresent` for root.
+    - Whether root has a password is only in the IAM credential report. That needs `iam:GenerateCredentialReport`, which is not a read-style action and which `ReadOnlyRoleTemplateTest` would reject, plus `iam:GetCredentialReport`.
+    - Whether an account uses Organizations centralized root access needs `iam:ListOrganizationsFeatures` or `organizations:*`, and it only answers from the management account.
+    - None of these is in the 36-action allowlist, and none will be added without the owner's approval (CLAUDE.md rule 1).
+    - On the dev proof this flagged CRITICAL on `burncheck-test-student`, an Organizations member account whose root has probably never had a password.
+
+    **Plan for PR 9b**, with no new permission:
+    - `root-mfa` becomes HIGH, renamed "Root user MFA not confirmed". The finding says "AWS reports no MFA on the root user" and has a first **verify** step: "If this account was created inside an AWS Organization and nobody ever set a root password, root cannot sign in. Check with the account owner or the management account's IAM › Root access management. Otherwise add MFA now."
+    - If `AccountAccessKeysPresent` is 1, root credentials provably exist, so `root-mfa` stays CRITICAL. In that case the separate `root-access-keys` check (9b) also fires.
+    - `CheckRegistry.VERSION` goes to 2, because the check now flags differently.
