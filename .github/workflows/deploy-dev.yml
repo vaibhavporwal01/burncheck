@@ -29,7 +29,9 @@ jobs:
   deploy:
     name: cdk deploy (dev, ap-south-1)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Every slow step has its own timeout below, so a hang fails in that step and says where. The
+    # job limit only has to cover their sum (12 + 5 + 5 + 20 plus setup).
+    timeout-minutes: 50
     env:
       CDK_VERSION: "2.1148.1"
       # Explicit list, not --all, so a new stack is deployed only after it is added here on purpose.
@@ -64,16 +66,32 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install the CDK CLI
+        timeout-minutes: 3
         run: npm install --global "aws-cdk@${CDK_VERSION}"
-      - name: Build and test everything first
+      - name: Runner resources and Gradle heap
+        timeout-minutes: 3
         working-directory: .
-        run: ./gradlew build
+        run: bash scripts/ci/gradle-setup.sh
+      # Builds and tests everything, including the Lambda zips the CDK app packages. Nothing later
+      # rebuilds them: synth reuses this build, and diff and deploy reuse the synthesized cdk.out.
+      - name: Gradle build (tests and Lambda zips)
+        timeout-minutes: 12
+        working-directory: .
+        run: ./gradlew build --console=plain
       - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: github-deploy-dev-${{ github.run_id }}
           aws-region: ap-south-1
+      - name: Synth to cdk.out
+        timeout-minutes: 5
+        run: |
+          free -m
+          cdk synth --verbose --quiet --output cdk.out $STACKS
+          ls -l cdk.out
       - name: Diff
-        run: cdk diff $STACKS
+        timeout-minutes: 5
+        run: cdk diff --app cdk.out $STACKS
       - name: Deploy
-        run: cdk deploy $STACKS --require-approval never
+        timeout-minutes: 20
+        run: cdk deploy --app cdk.out $STACKS --require-approval never --progress events

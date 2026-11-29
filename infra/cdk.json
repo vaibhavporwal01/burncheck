@@ -1,5 +1,5 @@
 {
-  "app": "../gradlew -q -p .. :infra:run",
+  "app": "../gradlew --console=plain -p .. :infra:run",
   "context": {
     "@aws-cdk/aws-signer:signingProfileNamePassedToCfn": true,
     "@aws-cdk/aws-ecs-patterns:secGroupsDisablesImplicitOpenListener": true,

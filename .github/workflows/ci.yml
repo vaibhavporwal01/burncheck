@@ -105,7 +105,8 @@ jobs:
     # Runs unless the detector said docs-only. If the detector fails, the jobs still run.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Covers the step timeouts below (3 + 12 + 5 + 10) plus setup.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -118,8 +119,27 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: ./gradlew build
+      - name: Runner resources and Gradle heap
+        timeout-minutes: 3
+        run: bash scripts/ci/gradle-setup.sh
+      - name: Gradle build
+        timeout-minutes: 12
+        run: ./gradlew build --console=plain
+      # The same CLI synth Deploy dev runs, on the same kind of runner, so a synth that hangs or
+      # breaks shows up on the PR. No AWS credentials here: the placeholder account only fills the
+      # stack environments, and nothing is deployed or read from AWS.
+      - name: CDK synth (placeholder account, no AWS access)
+        timeout-minutes: 5
+        working-directory: infra
+        env:
+          CDK_VERSION: "2.1148.1"
+          CDK_DEFAULT_ACCOUNT: "000000000000"
+          CDK_DEFAULT_REGION: ap-south-1
+          AWS_REGION: ap-south-1
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: npx --yes "aws-cdk@${CDK_VERSION}" synth --verbose --quiet --output cdk.out
       # Two clean builds must give identical Lambda zips, or every deploy republishes every
       # function (docs/NOTES.md, 2026-11-22).
       - name: Lambda packages are reproducible
+        timeout-minutes: 10
         run: bash scripts/check-reproducible-lambdas.sh
