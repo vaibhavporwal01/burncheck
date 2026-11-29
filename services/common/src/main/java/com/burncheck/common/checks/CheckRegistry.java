@@ -22,15 +22,25 @@ public final class CheckRegistry {
   /** Student-role actions the scan engine itself uses, outside any check. */
   public static final Set<String> ENGINE_ACTIONS = Set.of("ec2:DescribeRegions");
 
+  /**
+   * HIGH by default: AWS reports only that root has no MFA, not whether root has a password
+   * (DECISIONS #51). CRITICAL when root access keys exist, so root credentials provably exist.
+   */
   public static final CheckDefinition ROOT_MFA =
       new CheckDefinition(
           "root-mfa",
-          "Root user has no MFA",
+          "Root user MFA not confirmed",
           CheckCategory.SECURITY,
-          Severity.CRITICAL,
+          Severity.HIGH,
+          Set.of(Severity.HIGH, Severity.CRITICAL),
+          CheckStatus.ACTIVE,
           Set.of("iam:GetAccountSummary"),
           new FixSteps(
               List.of(
+                  "Verify first: AWS reports no MFA on the root user. If this account was created"
+                      + " inside an AWS Organization and nobody ever set a root password, root"
+                      + " cannot sign in. Check with the account owner or the management account's"
+                      + " IAM › Root access management. Otherwise add MFA now.",
                   "Sign in to the AWS console as the root user (your account email).",
                   "Open the account menu (top right) › Security credentials.",
                   "Under Multi-factor authentication (MFA), choose Assign MFA device.",
