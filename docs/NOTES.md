@@ -272,7 +272,7 @@ Record the results here in the next code PR.
 - **Nothing changed on dev.** All five stacks are `*_COMPLETE` (last updated Nov 22 to 23) with no change sets. The scanner's `live` alias still points at version 4, the 9a code, with SnapStart On and init 0.8 to 1.0 s.
 - **Not reproduced.** The same commit synthesizes all stacks locally in 2 to 5 s, and the workflow and `infra/` had not changed since the good run.
 - **What changed so the next run shows where it stops** (DECISIONS #61):
-  - Runner CPU, memory and disk, plus the Gradle daemon's real heap, are printed first. CI sets the daemon heap to 4 GiB.
+  - Runner CPU, memory and disk, plus the Gradle daemon's real heap, are printed first. CI pins the daemon heap at 2 GiB: the runner has 2 CPUs and about 8 GB.
   - Each step has its own timeout, and synth runs verbose, without `-q` on the Gradle call.
   - The regular CI job runs the same CLI synth on every code PR.
 
