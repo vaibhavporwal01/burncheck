@@ -15,8 +15,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Docs-only pushes and PRs (*.md, docs/** except docs/SPEC.md) skip the jobs below. A job skipped
+  # by its `if` reports success, so this never blocks a merge if these checks become required.
+  # It fails open: anything it cannot decide, or its own failure, runs the full CI.
+  # The logic and its tests are in scripts/ci/code-changed.sh.
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Test the detector
+        run: bash scripts/ci/code-changed.test.sh
+      - name: Detect
+        id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) out=$(bash scripts/ci/code-changed.sh "$PR_BASE" "$HEAD") ;;
+            push) out=$(bash scripts/ci/code-changed.sh "$PUSH_BEFORE" "$HEAD") ;;
+            *) out=code=true ;;
+          esac
+          echo "$out" | tee -a "$GITHUB_OUTPUT"
+
   web:
     name: Web (lint, typecheck, test)
+    needs: changes
+    # Runs unless the detector said docs-only. If the detector fails, the jobs still run.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -39,6 +73,9 @@ jobs:
 
   web-e2e:
     name: Web e2e (Playwright)
+    needs: changes
+    # Runs unless the detector said docs-only. If the detector fails, the jobs still run.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -64,6 +101,9 @@ jobs:
 
   gradle:
     name: Gradle build
+    needs: changes
+    # Runs unless the detector said docs-only. If the detector fails, the jobs still run.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -13,6 +13,9 @@ aws-serverless-container = "2.1.7"
 aws-sdk = "2.59.1"
 jackson = "2.22.4"
 testcontainers = "2.0.5"
+# Must match the slf4j-api line the AWS SDK brings (1.7.x looks for StaticLoggerBinder; a 2.x binding
+# is invisible to it). Bump together with the SDK if it moves to slf4j 2.
+slf4j = "1.7.36"
 
 [libraries]
 spotless-gradle-plugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
@@ -39,3 +42,4 @@ aws-sdk-url-connection-client = { module = "software.amazon.awssdk:url-connectio
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }
 testcontainers = { module = "org.testcontainers:testcontainers" }
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
