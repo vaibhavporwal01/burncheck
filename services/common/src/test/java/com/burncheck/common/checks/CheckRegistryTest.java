@@ -83,4 +83,16 @@ class CheckRegistryTest {
   private static long count(CheckCategory category) {
     return CheckRegistry.ALL.stream().filter(c -> c.category() == category).count();
   }
+
+  @Test
+  void everyCoverageNoteQualifiesAnActiveCheckAndHasAUniqueId() {
+    Set<String> ids = new HashSet<>();
+    for (CoverageNote note : CheckRegistry.NOT_CHECKED) {
+      assertTrue(ids.add(note.id()), note.id());
+      assertTrue(
+          CheckRegistry.byId(note.checkId()).map(CheckDefinition::active).orElse(false),
+          note.id() + " points at " + note.checkId());
+    }
+    assertEquals(4, CheckRegistry.NOT_CHECKED.size());
+  }
 }

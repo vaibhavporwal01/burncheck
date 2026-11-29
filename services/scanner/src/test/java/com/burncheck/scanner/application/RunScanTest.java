@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.burncheck.common.checks.CheckRegistry;
 import com.burncheck.common.security.UntrustedText;
 import com.burncheck.scanner.application.RunScan.Disposition;
 import com.burncheck.scanner.application.port.AccountReader;
@@ -85,6 +86,9 @@ class RunScanTest {
     assertEquals(ScanStatus.COMPLETED, row.status);
     assertEquals(1, row.outcome.findings().size());
     assertEquals("ec2-running", row.outcome.findings().get(0).checkId());
+    // No plan was read, so the promo-credits note applies too.
+    assertEquals(CheckRegistry.NOT_CHECKED, row.outcome.notes());
+    assertTrue(logLines.stream().anyMatch(l -> l.endsWith("gaps=0 notes=4")));
   }
 
   @Test

@@ -1,6 +1,7 @@
 package com.burncheck.scanner.adapters.dynamo;
 
 import com.burncheck.common.checks.CheckRegistry;
+import com.burncheck.common.checks.CoverageNote;
 import com.burncheck.scanner.application.port.Lease;
 import com.burncheck.scanner.application.port.ScanLease;
 import com.burncheck.scanner.domain.CoverageGap;
@@ -83,6 +84,7 @@ public final class DynamoScanLease implements ScanLease {
     outcome.severityCounts().forEach((severity, count) -> counts.put(severity.name(), count));
     update.setSeverityCounts(counts);
     update.setCoverageGaps(outcome.gaps().stream().map(CoverageGap::encode).toList());
+    update.setCoverageNotes(outcome.notes().stream().map(CoverageNote::id).toList());
     update.setExpiresAt(outcome.finishedAt().plus(RETENTION).getEpochSecond());
     return update(update, ownedBy(lease));
   }

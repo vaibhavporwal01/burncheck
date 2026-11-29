@@ -482,6 +482,43 @@ public final class CheckRegistry {
   public static final List<CheckDefinition> ACTIVE =
       ALL.stream().filter(CheckDefinition::active).toList();
 
+  // ---- Coverage notes: what checks knowingly do not look at (DECISIONS #57)
+
+  public static final CoverageNote S3_ACL_NOT_CHECKED =
+      new CoverageNote(
+          "s3-acl-not-checked",
+          S3_PUBLIC.id(),
+          "Public access granted only through bucket ACLs is not checked (that needs"
+              + " s3:GetBucketAcl). New buckets have ACLs off by default.");
+
+  public static final CoverageNote ELASTICACHE_SERVERLESS_NOT_CHECKED =
+      new CoverageNote(
+          "elasticache-serverless-not-checked",
+          ELASTICACHE_CLUSTER.id(),
+          "ElastiCache Serverless caches are not listed; only node-based clusters are.");
+
+  public static final CoverageNote EKS_OPENSEARCH_COUNT_ONLY =
+      new CoverageNote(
+          "eks-opensearch-count-only",
+          EKS_CLUSTER.id(),
+          "EKS clusters and OpenSearch domains are found and counted, but not inspected (size,"
+              + " node count).");
+
+  /** Attached only when the account is not on the Free plan, or its plan could not be read. */
+  public static final CoverageNote PROMO_CREDITS_NOT_CHECKED =
+      new CoverageNote(
+          "promo-credits-not-checked",
+          CREDITS_RUNWAY.id(),
+          "Promotional credits on paid-plan accounts are not read from AWS.");
+
+  /** Every coverage note, in the order scan results list them. */
+  public static final List<CoverageNote> NOT_CHECKED =
+      List.of(
+          S3_ACL_NOT_CHECKED,
+          ELASTICACHE_SERVERLESS_NOT_CHECKED,
+          EKS_OPENSEARCH_COUNT_ONLY,
+          PROMO_CREDITS_NOT_CHECKED);
+
   private static final Map<String, CheckDefinition> BY_ID =
       ALL.stream().collect(Collectors.toUnmodifiableMap(CheckDefinition::id, Function.identity()));
 

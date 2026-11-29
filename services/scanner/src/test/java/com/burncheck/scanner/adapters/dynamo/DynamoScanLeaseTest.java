@@ -85,7 +85,8 @@ class DynamoScanLeaseTest {
     assertEquals("QUEUED", row().getStatus());
 
     Lease b = lease.acquire(request, "B", T0.plusSeconds(1), T0.plus(LEASE)).orElseThrow();
-    assertTrue(lease.finish(b, ScanOutcome.finished(List.of(), List.of(), T0.plusSeconds(30))));
+    assertTrue(
+        lease.finish(b, ScanOutcome.finished(List.of(), List.of(), List.of(), T0.plusSeconds(30))));
     assertEquals("COMPLETED", row().getStatus());
   }
 
@@ -108,13 +109,13 @@ class DynamoScanLeaseTest {
     assertEquals("RUNNING", row().getStatus());
     assertEquals("B", row().getAttemptId());
 
-    assertTrue(lease.finish(b, ScanOutcome.finished(List.of(), List.of(), later)));
+    assertTrue(lease.finish(b, ScanOutcome.finished(List.of(), List.of(), List.of(), later)));
   }
 
   @Test
   void aFinishedScanIsNeverAcquiredAgain() {
     Lease a = lease.acquire(request, "A", T0, T0.plus(LEASE)).orElseThrow();
-    assertTrue(lease.finish(a, ScanOutcome.finished(List.of(), List.of(), T0)));
+    assertTrue(lease.finish(a, ScanOutcome.finished(List.of(), List.of(), List.of(), T0)));
 
     Instant muchLater = T0.plus(Duration.ofDays(1));
     assertTrue(lease.acquire(request, "B", muchLater, muchLater.plus(LEASE)).isEmpty());
@@ -154,13 +155,18 @@ class DynamoScanLeaseTest {
     CoverageGap gap = new CoverageGap("eu-west-1", "ec2", CoverageGap.Reason.THROTTLED);
     Instant end = T0.plusSeconds(90);
 
-    assertTrue(lease.finish(a, ScanOutcome.finished(List.of(finding), List.of(gap), end)));
+    assertTrue(
+        lease.finish(
+            a,
+            ScanOutcome.finished(
+                List.of(finding), List.of(gap), List.of(CheckRegistry.S3_ACL_NOT_CHECKED), end)));
 
     ScanItem row = row();
     assertEquals("PARTIAL", row.getStatus());
     assertEquals(1, row.getFindingCount());
     assertEquals(Map.of("MEDIUM", 1), row.getSeverityCounts());
     assertEquals(List.of("eu-west-1|ec2|THROTTLED"), row.getCoverageGaps());
+    assertEquals(List.of("s3-acl-not-checked"), row.getCoverageNotes());
     assertEquals(CheckRegistry.VERSION, row.getCheckRegistryVersion());
     assertEquals(end.toString(), row.getFinishedAt());
     assertEquals(end.plus(Duration.ofDays(30)).getEpochSecond(), row.getExpiresAt());
