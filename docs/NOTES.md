@@ -242,4 +242,14 @@ Both scans were queued at 18:33:09 UTC with the runbook scripts. The fixed test 
 - **The SLF4J notice.** At init the log shows `SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder" … Defaulting to no-operation (NOP) logger implementation`, twice, once per concurrent init.
   - The AWS SDK and Apache `httpclient5` log through `slf4j-api` 1.7.36, and the package has no SLF4J binding. SLF4J therefore drops their log output, which is harmless: our own lines go to stdout.
   - It also showed that SDK 2.59's default HTTP client, `apache5-client` (with `httpclient5` and `httpcore5`), was bundled. The exclusions removed only the older `apache-client` and Netty. Every client is set to url-connection explicitly, so Apache 5 is unused weight.
-  - Fixed in a separate PR: exclude `apache5-client`, add `slf4j-nop` so the notice goes away, and add a test that no Apache or Netty HTTP client ships in a Lambda zip.
+  - Fixed on 2026-11-29 (DECISIONS #52). `apache5-client` is now excluded for every Lambda in `burncheck.lambda-conventions`, and the scanner ships `slf4j-nop` 1.7.36.
+    - `verifyLambdaZip`, part of `check`, fails the build if any zip has an Apache HTTP client, HttpComponents or Netty jar.
+    - The scanner zip went from 48 081 453 to 45 959 288 bytes (−2.1 MB, 48 → 45 jars). The api, ai and notifier zips did not change.
+    - Run against the zip's own jars, SLF4J binds to nop and prints no notice. Not yet seen on a deployed Lambda: that needs a deploy.
+
+## Carried to prompt 16 (production)
+
+- **Old Claude co-author trailers.** 4 commits on `main` from 2026-11-13 end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`: `7a03ebc`, `8f416a8`, `1b03784` and `53816e9`. Attribution has been off since later that day (`.claude/settings.json`).
+  - Decide before making the repo public whether to keep them or rewrite `main`.
+  - A rewrite changes every commit hash after `7a03ebc`, breaks links to old commits and PRs, and needs a one-off force push to `main` with branch protection relaxed.
+  - Keeping them costs nothing.

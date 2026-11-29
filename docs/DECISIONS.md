@@ -111,3 +111,12 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
     - `root-mfa` becomes HIGH, renamed "Root user MFA not confirmed". The finding says "AWS reports no MFA on the root user" and has a first **verify** step: "If this account was created inside an AWS Organization and nobody ever set a root password, root cannot sign in. Check with the account owner or the management account's IAM › Root access management. Otherwise add MFA now."
     - If `AccountAccessKeysPresent` is 1, root credentials provably exist, so `root-mfa` stays CRITICAL. In that case the separate `root-access-keys` check (9b) also fires.
     - `CheckRegistry.VERSION` goes to 2, because the check now flags differently.
+
+## 2026-11-29: Lambda HTTP client and logging
+
+52. **Every Lambda ships one HTTP client (url-connection), and the scanner logs SDK output to nowhere (`slf4j-nop`).**
+    - AWS SDK 2.59 made `apache5-client` the default, and it pulled in `httpclient5`, `httpcore5` and `slf4j-api` 1.7.36 with no binding. That is about 2.1 MB of unused jars in the scanner, plus a "Failed to load class StaticLoggerBinder" notice at every init.
+    - `burncheck.lambda-conventions` excludes `apache-client`, `apache5-client` and `netty-nio-client` for every Lambda. Its `verifyLambdaZip` check fails the build if any Apache HTTP client, HttpComponents or Netty jar is in a zip, so a new transitive dependency cannot bring one back silently.
+    - `slf4j-nop` instead of `slf4j-simple`: our own lines already go to stdout in a fixed, redacted format (CLAUDE.md rule 4). SDK debug and warning output could carry request details we have not reviewed, so dropping it is the safe default. If we ever need SDK logs to debug something, switch to `slf4j-simple` at WARN on purpose.
+    - The nop version must match the SDK's `slf4j-api` line: 1.7.x looks for `StaticLoggerBinder`, and a 2.x binding is invisible to it. The pin and that comment are in `gradle/libs.versions.toml`.
+    - The api Lambda is unaffected: Spring Boot brings logback with `slf4j-api` 2.x.
