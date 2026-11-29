@@ -153,6 +153,24 @@ export function buildReport(): Schemas["Report"] {
       .map(([service, monthlyCents]) => ({ service, monthlyCents }))
       .sort((a, b) => b.monthlyCents - a.monthlyCents),
     coverageGaps: [],
+    // The notes a Free plan account gets (CheckRegistry.NOT_CHECKED in services/common).
+    notChecked: [
+      {
+        id: "s3-acl-not-checked",
+        checkId: "s3-public",
+        text: "Public access granted only through bucket ACLs is not checked (that needs s3:GetBucketAcl). New buckets have ACLs off by default.",
+      },
+      {
+        id: "elasticache-serverless-not-checked",
+        checkId: "elasticache-cluster",
+        text: "ElastiCache Serverless caches are not listed; only node-based clusters are.",
+      },
+      {
+        id: "eks-opensearch-count-only",
+        checkId: "eks-cluster",
+        text: "EKS clusters and OpenSearch domains are found and counted, but not inspected (size, node count).",
+      },
+    ],
   };
 }
 
