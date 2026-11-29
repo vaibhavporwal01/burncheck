@@ -14,14 +14,10 @@ dependencies {
   implementation(libs.aws.sdk.iam)
   implementation(libs.aws.sdk.cloudtrail)
   implementation(libs.aws.sdk.url.connection.client)
+  // The SDK logs through slf4j-api and the package has no binding; nop drops SDK logging (our own
+  // lines go to stdout) and silences the "Failed to load class StaticLoggerBinder" notice at init.
+  runtimeOnly(libs.slf4j.nop)
 
   testImplementation(testFixtures(project(":services:common")))
   testImplementation(testFixtures(project(":services:store")))
-}
-
-// One HTTP client only: url-connection, set explicitly on every client. The SDK's default Apache
-// and Netty clients would only add weight to the Lambda package.
-configurations.configureEach {
-  exclude(group = "software.amazon.awssdk", module = "apache-client")
-  exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
 }
