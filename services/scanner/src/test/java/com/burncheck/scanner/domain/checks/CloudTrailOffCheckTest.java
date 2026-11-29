@@ -58,4 +58,11 @@ class CloudTrailOffCheckTest {
                     .build())
             .isEmpty());
   }
+
+  @Test
+  void fixPlaceholdersResolve() {
+    FixPlaceholders.assertResolvable(
+        new CloudTrailOffCheck()
+            .evaluate(Fixtures.inventory().add(Kinds.TRAILS, List.of()).build()));
+  }
 }

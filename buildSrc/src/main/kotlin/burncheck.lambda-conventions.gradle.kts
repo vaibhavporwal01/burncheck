@@ -34,21 +34,32 @@ val lambdaZip =
 // Fails the build if an HTTP client we do not use ends up in the package: the AWS SDK's Apache
 // and Netty clients, Apache HttpComponents (4 or 5) or any Netty jar. A new dependency that pulls
 // one in transitively must be excluded, not shipped.
+//
+// Also fails above maxUnzippedBytes: Lambda refuses a package over 250 MB unzipped, and this
+// leaves headroom so we notice long before a deploy fails. (The scanner was ~102 MB at prompt 9b.)
 val verifyLambdaZip =
   tasks.register("verifyLambdaZip") {
     group = "verification"
-    description = "Checks that the Lambda package contains no Apache HTTP client or Netty jar."
+    description = "Checks that the Lambda package has no Apache HTTP client or Netty jar and fits."
     val zipFile = lambdaZip.flatMap { it.archiveFile }
     inputs.file(zipFile)
+    val maxUnzippedBytes = 200L * 1024 * 1024
     val forbidden =
       Regex(
         "^lib/(apache5?-client|netty-[a-z0-9-]+|httpclient5?|httpcore5?(-h2)?|httpasyncclient|httpmime)-\\d[^/]*\\.jar$",
       )
     doLast {
-      val entries =
+      val (entries, unzipped) =
         ZipFile(zipFile.get().asFile).use { zip ->
-          zip.entries().toList().map { it.name }
+          val all = zip.entries().toList()
+          all.map { it.name } to all.sumOf { it.size }
         }
+      if (unzipped > maxUnzippedBytes) {
+        throw GradleException(
+          "${zipFile.get().asFile.name} is $unzipped bytes unzipped, over the " +
+            "$maxUnzippedBytes-byte budget (Lambda's hard limit is 250 MB).",
+        )
+      }
       val bad = entries.filter { forbidden.matches(it) }
       if (bad.isNotEmpty()) {
         throw GradleException(

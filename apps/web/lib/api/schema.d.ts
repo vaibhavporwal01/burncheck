@@ -812,6 +812,12 @@ export interface components {
       /** @enum {string} */
       reason: "access_denied" | "throttled" | "timeout" | "error";
     };
+    /** @description Something a check knowingly does not look at, so a clean result is not read as "all clear" for it. Unlike a coverage gap, a note never makes a scan partial. Text is written by BurnCheck, never AWS data. */
+    CoverageNote: {
+      id: string;
+      checkId: string;
+      text: string;
+    };
     Scan: {
       id: components["schemas"]["Uuid"];
       linkId: components["schemas"]["Uuid"];
@@ -858,6 +864,8 @@ export interface components {
         monthlyCents: components["schemas"]["Cents"];
       }[];
       coverageGaps: components["schemas"]["CoverageGap"][];
+      /** @description Coverage notes that apply to this scan. */
+      notChecked: components["schemas"]["CoverageNote"][];
     };
     ResourceRef: {
       /**

@@ -2,18 +2,36 @@ package com.burncheck.scanner.adapters.aws;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.awscore.client.builder.AwsClientBuilder;
+import software.amazon.awssdk.awscore.client.builder.AwsSyncClientBuilder;
 import software.amazon.awssdk.core.SdkClient;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.budgets.BudgetsClient;
 import software.amazon.awssdk.services.cloudtrail.CloudTrailClient;
+import software.amazon.awssdk.services.cloudwatch.CloudWatchClient;
+import software.amazon.awssdk.services.cloudwatchlogs.CloudWatchLogsClient;
 import software.amazon.awssdk.services.ec2.Ec2Client;
+import software.amazon.awssdk.services.eks.EksClient;
+import software.amazon.awssdk.services.elasticache.ElastiCacheClient;
+import software.amazon.awssdk.services.elasticloadbalancing.ElasticLoadBalancingClient;
+import software.amazon.awssdk.services.elasticloadbalancingv2.ElasticLoadBalancingV2Client;
+import software.amazon.awssdk.services.freetier.FreeTierClient;
 import software.amazon.awssdk.services.iam.IamClient;
+import software.amazon.awssdk.services.opensearch.OpenSearchClient;
+import software.amazon.awssdk.services.opensearchserverless.OpenSearchServerlessClient;
+import software.amazon.awssdk.services.rds.RdsClient;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3control.S3ControlClient;
+import software.amazon.awssdk.services.sagemaker.SageMakerClient;
 
 /**
  * Real clients for one session. They share one HTTP client and use the adaptive retry mode:
@@ -28,7 +46,11 @@ public final class SessionClients implements AwsClients {
           .apiCallTimeout(Duration.ofSeconds(60))
           .build();
 
+  /** Budgets, Free Tier and S3 Control are account-wide; their endpoints live in us-east-1. */
+  private static final Region ACCOUNT_WIDE = Region.US_EAST_1;
+
   private final StaticCredentialsProvider credentials;
+  private final String accountId;
   private final SdkHttpClient http =
       UrlConnectionHttpClient.builder()
           .connectionTimeout(Duration.ofSeconds(5))
@@ -36,47 +58,112 @@ public final class SessionClients implements AwsClients {
           .build();
   private final Map<String, SdkClient> clients = new ConcurrentHashMap<>();
 
-  public SessionClients(AwsSessionCredentials session) {
+  public SessionClients(AwsSessionCredentials session, String accountId) {
     this.credentials = StaticCredentialsProvider.create(session);
+    this.accountId = Objects.requireNonNull(accountId);
+  }
+
+  @Override
+  public String accountId() {
+    return accountId;
   }
 
   @Override
   public Ec2Client ec2(String region) {
-    return (Ec2Client)
-        clients.computeIfAbsent(
-            "ec2|" + region,
-            k ->
-                Ec2Client.builder()
-                    .httpClient(http)
-                    .region(Region.of(region))
-                    .credentialsProvider(credentials)
-                    .overrideConfiguration(CONFIG)
-                    .build());
+    return client("ec2", Region.of(region), Ec2Client::builder);
   }
 
   @Override
   public IamClient iam() {
-    return (IamClient)
-        clients.computeIfAbsent(
-            "iam",
-            k ->
-                IamClient.builder()
-                    .httpClient(http)
-                    .region(Region.AWS_GLOBAL)
-                    .credentialsProvider(credentials)
-                    .overrideConfiguration(CONFIG)
-                    .build());
+    return client("iam", Region.AWS_GLOBAL, IamClient::builder);
   }
 
   @Override
   public CloudTrailClient cloudTrail(String region) {
-    return (CloudTrailClient)
+    return client("cloudtrail", Region.of(region), CloudTrailClient::builder);
+  }
+
+  @Override
+  public S3Client s3(String region) {
+    return client("s3", Region.of(region), S3Client::builder);
+  }
+
+  @Override
+  public S3ControlClient s3Control() {
+    return client("s3control", ACCOUNT_WIDE, S3ControlClient::builder);
+  }
+
+  @Override
+  public BudgetsClient budgets() {
+    return client("budgets", ACCOUNT_WIDE, BudgetsClient::builder);
+  }
+
+  @Override
+  public CloudWatchClient cloudWatch(String region) {
+    return client("cloudwatch", Region.of(region), CloudWatchClient::builder);
+  }
+
+  @Override
+  public FreeTierClient freeTier() {
+    return client("freetier", ACCOUNT_WIDE, FreeTierClient::builder);
+  }
+
+  @Override
+  public ElasticLoadBalancingClient elb(String region) {
+    return client("elb", Region.of(region), ElasticLoadBalancingClient::builder);
+  }
+
+  @Override
+  public ElasticLoadBalancingV2Client elbV2(String region) {
+    return client("elbv2", Region.of(region), ElasticLoadBalancingV2Client::builder);
+  }
+
+  @Override
+  public RdsClient rds(String region) {
+    return client("rds", Region.of(region), RdsClient::builder);
+  }
+
+  @Override
+  public EksClient eks(String region) {
+    return client("eks", Region.of(region), EksClient::builder);
+  }
+
+  @Override
+  public SageMakerClient sageMaker(String region) {
+    return client("sagemaker", Region.of(region), SageMakerClient::builder);
+  }
+
+  @Override
+  public OpenSearchClient openSearch(String region) {
+    return client("opensearch", Region.of(region), OpenSearchClient::builder);
+  }
+
+  @Override
+  public OpenSearchServerlessClient openSearchServerless(String region) {
+    return client("aoss", Region.of(region), OpenSearchServerlessClient::builder);
+  }
+
+  @Override
+  public ElastiCacheClient elastiCache(String region) {
+    return client("elasticache", Region.of(region), ElastiCacheClient::builder);
+  }
+
+  @Override
+  public CloudWatchLogsClient logs(String region) {
+    return client("logs", Region.of(region), CloudWatchLogsClient::builder);
+  }
+
+  @SuppressWarnings("unchecked")
+  private <B extends AwsClientBuilder<B, C> & AwsSyncClientBuilder<B, C>, C extends SdkClient>
+      C client(String service, Region region, Supplier<B> builder) {
+    return (C)
         clients.computeIfAbsent(
-            "cloudtrail|" + region,
+            service + "|" + region.id(),
             k ->
-                CloudTrailClient.builder()
+                builder
+                    .get()
                     .httpClient(http)
-                    .region(Region.of(region))
+                    .region(region)
                     .credentialsProvider(credentials)
                     .overrideConfiguration(CONFIG)
                     .build());

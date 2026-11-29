@@ -12,10 +12,13 @@ final class Fixtures {
 
   static final String ACCOUNT = "111122223333";
 
+  /** When fixture inventories were "read". */
+  static final Instant NOW = Instant.parse("2026-11-29T12:00:00Z");
+
   private Fixtures() {}
 
   static Inventory.Builder inventory() {
-    return Inventory.builder(ACCOUNT, List.of("ap-south-1", "us-east-1"));
+    return Inventory.builder(ACCOUNT, List.of("ap-south-1", "us-east-1"), NOW);
   }
 
   static Ec2Instance ec2(String region, String id, String state) {
@@ -25,6 +28,7 @@ final class Fixtures {
         UntrustedText.of("name-of-" + id),
         "t3.micro",
         state,
-        Optional.of(Instant.parse("2026-11-01T00:00:00Z")));
+        Optional.of(Instant.parse("2026-11-01T00:00:00Z")),
+        List.of());
   }
 }

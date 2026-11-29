@@ -1287,6 +1287,18 @@ components:
             - { type: "null" }
         service: { type: string, maxLength: 32 }
         reason: { type: string, enum: [access_denied, throttled, timeout, error] }
+    CoverageNote:
+      type: object
+      additionalProperties: false
+      description: >-
+        Something a check knowingly does not look at, so a clean result is not read as "all clear"
+        for it. Unlike a coverage gap, a note never makes a scan partial. Text is written by
+        BurnCheck, never AWS data.
+      required: [id, checkId, text]
+      properties:
+        id: { type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 64 }
+        checkId: { type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 64 }
+        text: { type: string, maxLength: 300 }
     Scan:
       type: object
       additionalProperties: false
@@ -1338,7 +1350,7 @@ components:
       type: object
       additionalProperties: false
       required:
-        [id, linkId, scanId, status, scannedAt, score, burnMonthlyCents, regionsScanned, findingsBySeverity, fixFirst, coverageGaps]
+        [id, linkId, scanId, status, scannedAt, score, burnMonthlyCents, regionsScanned, findingsBySeverity, fixFirst, coverageGaps, notChecked]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         linkId: { $ref: "#/components/schemas/Uuid" }
@@ -1367,6 +1379,10 @@ components:
         coverageGaps:
           type: array
           items: { $ref: "#/components/schemas/CoverageGap" }
+        notChecked:
+          type: array
+          description: Coverage notes that apply to this scan.
+          items: { $ref: "#/components/schemas/CoverageNote" }
 
     # -------------------------------------------------------------- Findings
     ResourceRef:

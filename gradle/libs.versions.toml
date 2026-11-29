@@ -38,6 +38,20 @@ aws-sdk-dynamodb-enhanced = { module = "software.amazon.awssdk:dynamodb-enhanced
 aws-sdk-ec2 = { module = "software.amazon.awssdk:ec2" }
 aws-sdk-iam = { module = "software.amazon.awssdk:iam" }
 aws-sdk-cloudtrail = { module = "software.amazon.awssdk:cloudtrail" }
+aws-sdk-s3 = { module = "software.amazon.awssdk:s3" }
+aws-sdk-s3control = { module = "software.amazon.awssdk:s3control" }
+aws-sdk-budgets = { module = "software.amazon.awssdk:budgets" }
+aws-sdk-cloudwatch = { module = "software.amazon.awssdk:cloudwatch" }
+aws-sdk-freetier = { module = "software.amazon.awssdk:freetier" }
+aws-sdk-elasticloadbalancing = { module = "software.amazon.awssdk:elasticloadbalancing" }
+aws-sdk-elasticloadbalancingv2 = { module = "software.amazon.awssdk:elasticloadbalancingv2" }
+aws-sdk-rds = { module = "software.amazon.awssdk:rds" }
+aws-sdk-eks = { module = "software.amazon.awssdk:eks" }
+aws-sdk-sagemaker = { module = "software.amazon.awssdk:sagemaker" }
+aws-sdk-opensearch = { module = "software.amazon.awssdk:opensearch" }
+aws-sdk-opensearchserverless = { module = "software.amazon.awssdk:opensearchserverless" }
+aws-sdk-elasticache = { module = "software.amazon.awssdk:elasticache" }
+aws-sdk-cloudwatchlogs = { module = "software.amazon.awssdk:cloudwatchlogs" }
 aws-sdk-url-connection-client = { module = "software.amazon.awssdk:url-connection-client" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }

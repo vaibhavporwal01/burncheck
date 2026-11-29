@@ -8,6 +8,7 @@ import com.burncheck.scanner.application.port.LinkReader;
 import com.burncheck.scanner.application.port.RetryableScanException;
 import com.burncheck.scanner.application.port.RoleAssumer;
 import com.burncheck.scanner.application.port.ScanLease;
+import com.burncheck.scanner.domain.CoverageNotes;
 import com.burncheck.scanner.domain.Finding;
 import com.burncheck.scanner.domain.InvalidLinkException;
 import com.burncheck.scanner.domain.ScanOutcome;
@@ -153,7 +154,9 @@ public final class RunScan {
     for (Check check : checks) {
       findings.addAll(check.evaluate(inventory));
     }
-    return finish(lease, ScanOutcome.finished(findings, inventory.gaps(), now()));
+    return finish(
+        lease,
+        ScanOutcome.finished(findings, inventory.gaps(), CoverageNotes.forScan(inventory), now()));
   }
 
   private Disposition finish(Lease lease, ScanOutcome outcome) {
@@ -167,7 +170,9 @@ public final class RunScan {
               + " bySeverity="
               + outcome.severityCounts()
               + " gaps="
-              + outcome.gaps().size());
+              + outcome.gaps().size()
+              + " notes="
+              + outcome.notes().size());
     } else {
       log.info(lease.scanId(), "lease lost before finishing; the newer attempt owns the scan");
     }

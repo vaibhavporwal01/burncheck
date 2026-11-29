@@ -31,6 +31,7 @@ public class ScanItem {
   private Integer findingCount;
   private Map<String, Integer> severityCounts;
   private List<String> coverageGaps;
+  private List<String> coverageNotes;
   private Long expiresAt;
 
   @DynamoDbPartitionKey
@@ -156,6 +157,15 @@ public class ScanItem {
   }
 
   /** TTL, epoch seconds. */
+  /** Ids of the coverage notes (CheckRegistry.NOT_CHECKED) that apply to this scan. */
+  public List<String> getCoverageNotes() {
+    return coverageNotes;
+  }
+
+  public void setCoverageNotes(List<String> coverageNotes) {
+    this.coverageNotes = coverageNotes;
+  }
+
   public Long getExpiresAt() {
     return expiresAt;
   }

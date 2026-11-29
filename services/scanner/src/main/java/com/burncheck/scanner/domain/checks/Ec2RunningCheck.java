@@ -9,7 +9,6 @@ import com.burncheck.scanner.domain.inventory.Kinds;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /** Every running EC2 instance, in every region read. Each one burns credits while it runs. */
 public final class Ec2RunningCheck implements Check {
@@ -35,13 +34,11 @@ public final class Ec2RunningCheck implements Check {
     evidence.put("instanceType", instance.instanceType());
     evidence.put("state", instance.state());
     instance.launchTime().ifPresent(at -> evidence.put("launchTime", at.toString()));
-    return new Finding(
-        definition().id(),
-        definition().severity(),
+    return Findings.of(
+        definition(),
         "arn:aws:ec2:" + instance.region() + ":" + accountId + ":instance/" + instance.instanceId(),
         instance.region(),
         instance.name(),
-        evidence,
-        Optional.empty());
+        evidence);
   }
 }

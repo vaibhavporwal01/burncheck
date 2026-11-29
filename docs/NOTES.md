@@ -247,9 +247,29 @@ Both scans were queued at 18:33:09 UTC with the runbook scripts. The fixed test 
     - The scanner zip went from 48 081 453 to 45 959 288 bytes (−2.1 MB, 48 → 45 jars). The api, ai and notifier zips did not change.
     - Run against the zip's own jars, SLF4J binds to nop and prints no notice. Not yet seen on a deployed Lambda: that needs a deploy.
 
+## Prompt 9b: the remaining checks
+
+- 25 active checks plus 1 planned (DECISIONS #53 to #59). Six global and fourteen regional collectors were added, all inside the 36-action template, with no infra or permission change.
+- Every finished scan carries its coverage notes (DECISIONS #57). The contract has `Report.notChecked`; the mock report has the three Free plan notes. The UI shows gaps and notes in prompt 12.
+- The scanner zip is 91.0 MB (102.4 MB unzipped), up from 46.0 MB (51.5 MB), because of 14 more SDK service modules. `verifyLambdaZip` fails above 200 MB unzipped (Lambda's limit is 250 MB). Deploys upload through the CDK asset bucket, so the 50 MB direct-upload limit does not apply.
+- Tests: 115 scanner tests and 43 common tests, including one test per collector and check, plus fix-placeholder checks on every finding.
+
+### Re-proving on dev (after the 9b merge and a Deploy dev run)
+
+Follow the 9a runbook above (steps 1 to 6). Expected on the test-student account:
+- `checkRegistryVersion` 2.
+- `root-mfa` HIGH, not CRITICAL (no root keys), and `cloudtrail-off` HIGH.
+- `budget-missing` and `billing-alarm-missing` unless a budget or us-east-1 billing alarm exists.
+- `credits-runway` only if the account is on the Free plan and ends within 14 days.
+- 3 coverage notes on a Free plan account, 4 otherwise.
+- The log line ends `gaps=<n> notes=<n>`. No ARN, account id or ExternalId in the logs.
+
+Record the results here in the next code PR.
+
 ## Carried to prompt 16 (production)
 
 - **Old Claude co-author trailers.** 4 commits on `main` from 2026-11-13 end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`: `7a03ebc`, `8f416a8`, `1b03784` and `53816e9`. Attribution has been off since later that day (`.claude/settings.json`).
   - Decide before making the repo public whether to keep them or rewrite `main`.
   - A rewrite changes every commit hash after `7a03ebc`, breaks links to old commits and PRs, and needs a one-off force push to `main` with branch protection relaxed.
   - Keeping them costs nothing.
+- **Landing page check count.** `apps/web/app/page.tsx` says "26 checks … and strange-region activity". 25 run today; the 26th (never-used regions) ships in prompt 12 (DECISIONS #55). Before the landing page goes public in prompt 16, the copy must match the active check count.

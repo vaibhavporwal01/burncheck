@@ -70,6 +70,7 @@ class ItemsRoundTripTest {
     scan.setStatus("PARTIAL");
     scan.setSeverityCounts(Map.of("HIGH", 2));
     scan.setCoverageGaps(List.of("eu-west-1|ec2|THROTTLED"));
+    scan.setCoverageNotes(List.of("s3-acl-not-checked", "promo-credits-not-checked"));
     scans.putItem(scan);
 
     ScanItem read =
@@ -77,5 +78,7 @@ class ItemsRoundTripTest {
     assertEquals("PARTIAL", read.getStatus());
     assertEquals(Map.of("HIGH", 2), read.getSeverityCounts());
     assertEquals(List.of("eu-west-1|ec2|THROTTLED"), read.getCoverageGaps());
+    assertEquals(
+        List.of("s3-acl-not-checked", "promo-credits-not-checked"), read.getCoverageNotes());
   }
 }

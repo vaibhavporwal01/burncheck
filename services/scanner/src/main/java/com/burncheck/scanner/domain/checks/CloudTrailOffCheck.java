@@ -10,7 +10,6 @@ import com.burncheck.scanner.domain.inventory.Kinds;
 import com.burncheck.scanner.domain.inventory.Trail;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * No trail is recording, so there is no record of who did what in the account. One account-level
@@ -33,13 +32,11 @@ public final class CloudTrailOffCheck implements Check {
       return List.of();
     }
     return List.of(
-        new Finding(
-            definition().id(),
-            definition().severity(),
+        Findings.of(
+            definition(),
             "account:" + inventory.accountId() + "|cloudtrail",
             CoverageGap.GLOBAL,
             UntrustedText.of("CloudTrail"),
-            Map.of("trails", Integer.toString(trails.size()), "logging", "0"),
-            Optional.empty()));
+            Map.of("trails", Integer.toString(trails.size()), "logging", "0")));
   }
 }
