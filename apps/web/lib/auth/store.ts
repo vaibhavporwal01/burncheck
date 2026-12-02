@@ -27,7 +27,7 @@ export const MOCK_SIGNED_OUT_KEY = "bc-mock-signed-out";
 export const MOCK_USER: AuthUser = {
   uid: "mock-uid-0001",
   email: "student@example.com",
-  displayName: "Vaibhav Porwal",
+  displayName: "Alex Student",
   photoURL: null,
 };
 

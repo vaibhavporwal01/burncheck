@@ -32,12 +32,12 @@ const id = (prefix: string, n: number) => `${prefix}-0000-4000-8000-${String(n).
 const fid = (n: number) => id("0b6e1d3a", n);
 const rid = (n: number) => id("1c7f2e4b", n);
 
-export const ALIAS = "vaibhav-personal";
+export const ALIAS = "student-personal";
 
 export const me: Schemas["Me"] = {
   uid: "mock-uid-0001",
   email: "student@example.com",
-  displayName: "Vaibhav Porwal",
+  displayName: "Alex Student",
   photoUrl: null,
   isAdmin: true,
   createdAt: iso(40 * DAY),
@@ -54,7 +54,7 @@ export const me: Schemas["Me"] = {
       id: LINK_ID_2,
       label: "project",
       accountId: "903400001186",
-      accountAlias: "gbu-sbg-demo",
+      accountAlias: "club-demo",
       status: "access_lost",
     },
   ],
@@ -184,8 +184,8 @@ const RAW_RESOURCES: R[] = [
     5,
     "s3",
     "S3 bucket · 41 KB",
-    "vaibhav-resume-site",
-    "vaibhav-resume-site",
+    "resume-site",
+    "resume-site",
     "ap-south-1",
     "private",
     0,
@@ -208,8 +208,8 @@ const RAW_RESOURCES: R[] = [
     7,
     "acm",
     "ACM certificate",
-    "vaibhavporwal.dev",
-    "vaibhavporwal.dev",
+    "example-portfolio.dev",
+    "example-portfolio.dev",
     "us-east-1",
     "issued",
     0,

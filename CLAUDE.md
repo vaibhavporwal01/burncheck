@@ -92,6 +92,7 @@ Money and time: store cents and UTC instants. Money is formatted for display in 
 8. **Idempotency.** Scan triggers and webhooks require an Idempotency-Key (the client sends a UUID per click). The server also dedupes scan triggers per link within a 5-minute window.
 9. **Auth.** Firebase JWT plus App Check on every API call, with HSTS and a strict CSP on the web app.
 10. The 20 loopholes in SPEC "Security review" are acceptance criteria, tracked in `docs/SECURITY.md`. Items 1 to 7 must be closed before any public deploy. Until then, previews are password-protected Amplify branches with mock data only and no backend.
+11. **This repo is public: never commit account IDs, ARNs with account IDs, emails or secrets.** Use placeholders (`<dev-account-id>`, `<test-student-account-id>`, `<management-account-id>`; in tests, the fakes allowlisted in `.gitleaks.toml`). Code and CDK read account IDs from the environment, never hardcoded. CI runs gitleaks over the full history and fails on any finding; fix the file, never add to `.gitleaksignore`.
 
 ## Product rules
 

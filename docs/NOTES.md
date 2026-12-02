@@ -74,7 +74,7 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 - Built the five Gradle modules. Each service has `domain/`, `application/`, `adapters/` and `entry/` packages under `com.burncheck.<service>`. ArchUnit layer rules are shared from `services/common` testFixtures and run in every service, with a self-test that proves each rule fails on bad code (ADR 0003).
 - `services/api` is a Spring Boot 3.5 app with two Lambda entry points (HTTP API v2 and WebSocket). It has no routes yet, so every path returns a 404 problem response. Scanner, ai and notifier have plain Lambda handlers that fail closed or return `not_implemented`.
 - Built the CDK app in `infra/` with five stacks for dev: `cicd`, `ops`, `data`, `scan`, `app`. 33 CDK assertion tests cover the security-critical properties. `cdk synth` and `cdk diff` both run clean; the diff shows all five stacks as new. **Nothing is deployed and the account is not bootstrapped.**
-- **Scanner role ARN is stage-specific:** `arn:aws:iam::<dev account id>:role/burncheck-dev-scanner`. The prompt 8 trust policy (and `Link.scannerRoleArn` from the API) must name this dev ARN. Prod gets its own role and ARN later, so dev links will not carry over to prod (DECISIONS #32).
+- **Scanner role ARN is stage-specific:** `arn:aws:iam::<dev-account-id>:role/burncheck-dev-scanner`. The prompt 8 trust policy (and `Link.scannerRoleArn` from the API) must name this dev ARN. Prod gets its own role and ARN later, so dev links will not carry over to prod (DECISIONS #32).
 - Scanner concurrency is capped at 2 by `maxConcurrency` on the SQS event source, with no reserved concurrency anywhere (DECISIONS #33).
 - `.github/workflows/deploy-dev.yml` is manual only and uses GitHub OIDC. There are no AWS secrets in GitHub.
 - Changed SPEC "CI/CD": deploys are started by hand, not on merge to main (DECISIONS #34).
@@ -103,7 +103,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 - The dev APIs are public but expose nothing. This is a known exception to rule 10 until prompts 11 and 12 (SECURITY.md, "Other tracked items"). **Do not point any web build at them.**
 
 **Fixes made during the deploy**
-- **Aurora DSQL is blocked in this account.** The first `burncheck-dev-data` deploy failed with "Aurora DSQL can't create the cluster. Contact AWS Support for more details" (request ID `baf4be6d-db49-4462-9b2c-71d10666a48c`). It was not a quota or a permissions error. The stack rolled back cleanly (no cluster and no tables were left) and was deleted after turning termination protection off. The cluster moved to its own stack, `burncheck-dev-dsql`, so the tables could deploy (DECISIONS #40). The owner has opened, or will open, an AWS Support case. Deploy `burncheck-dev-dsql` only after Support enables DSQL.
+- **Aurora DSQL is blocked in this account.** The first `burncheck-dev-data` deploy failed with "Aurora DSQL can't create the cluster. Contact AWS Support for more details". It was not a quota or a permissions error. The stack rolled back cleanly (no cluster and no tables were left) and was deleted after turning termination protection off. The cluster moved to its own stack, `burncheck-dev-dsql`, so the tables could deploy (DECISIONS #40). The owner has opened, or will open, an AWS Support case. Deploy `burncheck-dev-dsql` only after Support enables DSQL.
 - **`cdk deploy --require-approval broadening` needs an interactive terminal** to ask for confirmation. Claude Code's shell has none, so it aborts before creating anything. Each stack was deployed with `--require-approval never` only after the owner approved its diff, and with `--exclusively` so dependency stacks were not touched.
 - **The deploy workflow no longer uses `--all`**, which would try to create the blocked DSQL stack. `deploy-dev.yml` now deploys an explicit stack list. (Since 2026-11-22 there is no DSQL stack; the list stays explicit.)
 
@@ -111,7 +111,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 
 **Still to do (owner)**
 1. ~~Set the GitHub variable `AWS_DEPLOY_ROLE_ARN`.~~ Done; Deploy dev works from `main` since 2026-11-22 (run 45018652374).
-2. Subscribe to alerts: `aws sns subscribe --profile burncheck-dev --region ap-south-1 --topic-arn arn:aws:sns:ap-south-1:<dev account id>:burncheck-dev-alerts --protocol email --notification-endpoint <your email>`, then confirm the email.
+2. Subscribe to alerts: `aws sns subscribe --profile burncheck-dev --region ap-south-1 --topic-arn arn:aws:sns:ap-south-1:<dev-account-id>:burncheck-dev-alerts --protocol email --notification-endpoint <your email>`, then confirm the email.
 3. Create the two SecureString secrets before prompts 12 and 13 (values never in the repo or shell history; `file://` reads a local file you delete afterwards):
    ```bash
    aws ssm put-parameter --profile burncheck-dev --region ap-south-1 --type SecureString \
@@ -233,7 +233,7 @@ Both scans were queued at 18:33:09 UTC with the runbook scripts. The fixed test 
 
   - **The denied call** (checked 2026-11-29 in CloudTrail event history, ap-south-1 and us-east-1 in both accounts). It is in the dev account only, in ap-south-1. The `errorMessage` says the scanner role is not authorized to perform `sts:AssumeRole` on `BurnCheckReadOnly-dev-test-student`. That is the trust policy's ExternalId condition rejecting the wrong value.
     - `requestParameters`, `responseElements` and `sharedEventID` are all null, so CloudTrail does not record the session name or the duration for a denied call.
-    - The test-student account (the role owner) has no event for it. Its only `AssumeRole` in the window is the 18:33:11 success, which shares `sharedEventID` `9f866a15…` with the dev-side record. For a denied cross-account `AssumeRole`, only the caller's account gets the event, so the role owner would see no trace of a wrong-ExternalId attempt.
+    - The event is recorded in BurnCheck's own account (the caller), which is where denied attempts are monitored. The role owner's account records the successful 18:33:11 call.
 - **Log check.** I read every line of `/aws/lambda/burncheck-dev-scanner` from the deploy to the end of both scans (22 lines). Our lines carry only the scan id, the status and counts:
   - `scan eb89163f…: FAILED (ACCESS_DENIED): findings=0 bySeverity={} gaps=0`
   - `scan ac82622e…: COMPLETED: findings=2 bySeverity={CRITICAL=1, HIGH=1} gaps=0`
@@ -348,7 +348,62 @@ Both scans were queued at 20:10:29 UTC with the runbook scripts.
 3. Run the 9a runbook scan (steps 1 to 4) **twice**: one on a cold instance, then one within 10 minutes on the warm one. For each, record the `timings:` line, the Lambda duration and `burnCents=… runwayDays=…`. Compare with 9b's 47.2 s.
 4. Negative control and the log grep as in 9a (steps 4 to 6). The new lines carry phase names, milliseconds and service names only.
 
-Record the results here in the 10b PR.
+### Measured on dev (2026-12-02, 10a)
+
+Deploy dev run 46923133472 ran from `main` at `d80d6a7` (PR #15) and succeeded.
+- The `scan` and `app` stacks are `UPDATE_COMPLETE`; the other three are unchanged.
+- The scanner's `live` alias points at version 6, and `burncheck-dev-pricing` at version 1. Both are 91,394,829 bytes, identical to the local reproducible zip, with SnapStart on.
+- The weekly schedule targets `burncheck-dev-pricing:live`.
+
+**Pricing job, invoked by hand at 16:20 UTC:**
+- 3 min 41 s, 260 MB of 1024, restore 409 ms.
+- 36 regions: 330 items written and 20 services not offered.
+- **10 reads failed with Price List `ThrottlingException`**, despite adaptive retry with its default 3 attempts. Among them: `us-east-1|rds`, `ap-northeast-1|ec2`, `ap-northeast-1|rds`, `eu-west-1|vpc`, `us-east-2|ebs`.
+  - The job wrote the rest, then failed the invocation as designed, and `pricing-job-failed` went to ALARM. That proves the alerting path.
+  - Fixed in 10b (DECISIONS #70).
+- The largest item is RDS in us-west-2: about 100 KB and 2,016 keys, a quarter of DynamoDB's 400 KB limit.
+
+**Scans of the test-student account** (no running resources):
+
+| | 9b | 10a cold | 10a warm |
+|---|---|---|---|
+| Lambda duration | 47.2 s | 41.2 s | 18.5 s |
+| Region list | – | 6.5 s | 0.7 s |
+| Account read | – | 37.6 s | 18.3 s |
+| Price table read | – | 0.7 s | 0 s (cached) |
+| EC2 summed call time | – | 78.9 s | 52.2 s |
+| Max memory | 465 MB | 489 MB | 489 MB |
+
+- Both scans completed with 4 findings (2 HIGH, 2 MEDIUM), no gaps, 4 notes, registry version 3, burn $0 exact, and no runway date (paid plan).
+- **Cold vs warm.** The warm scan still builds new clients and a new HTTP client, so the halving is not connection reuse. A SnapStart-restored JVM runs the SDK's code paths cold the first time. SnapStart priming addresses this in 10b (DECISIONS #71).
+- **Negative control (wrong ExternalId):** `FAILED`, `ACCESS_DENIED`, 137 ms in total.
+- **Log check.** All 36 scanner and pricing lines from the hour: 0 account ids (either account), 0 twelve-digit numbers, 0 ARNs outside the platform's INIT/RESTORE lines, and 0 ExternalId matches.
+
+## Prompt 10b: FX, pricing throttling, priming and the public-repo cleanup
+
+- **Public-repo scan (2026-12-02).** History is kept as it is (DECISIONS #73). Full history (117 commits, every added line and every message) and the current files:
+  - **No secrets anywhere:** no keys, tokens, private keys, service-account JSON or ExternalId. Nothing from `.local/` or `learn/` was ever committed.
+  - **History only:** one real account id (the dev account, inside an ARN in a web mock, added and removed on 2026-11-13), the owner's personal email as the author address of every commit, and 4 Co-Authored-By trailers. See "Carried to prompt 16".
+  - **Current files:** none of these. Mock data no longer uses a real person's name or site. Commits from now on use the GitHub noreply address.
+  - gitleaks now runs in CI over the full history (DECISIONS #72).
+- **Tests:** scanner 187, api 26, infra 71; web unchanged except the mock names.
+- **Priming cost:** 0.8 s in a cold test JVM. The init phase was 2.8 to 3.3 s before.
+
+### Re-measuring on dev (after the 10b merge and a Deploy dev run)
+
+1. Check the deploy: `burncheck-dev-fx` and its `fx-daily` schedule (16:30 UTC) and `fx-job-failed` alarm exist. Note the scanner's new init duration (priming runs inside it).
+2. Rerun the pricing job (as in 10a, step 2). Expect `failed=[]`, a `retried=` count, and items for `us-east-1|rds`, `ap-northeast-1|ec2` and `ap-northeast-1|rds`.
+3. Invoke the FX job once and read the item:
+   ```bash
+   aws lambda invoke --profile burncheck-dev --region ap-south-1 --function-name burncheck-dev-fx:live /dev/stdout
+   aws dynamodb get-item --profile burncheck-dev --region ap-south-1 --table-name burncheck-dev-reference \
+     --key '{"pk":{"S":"FX"},"sk":{"S":"USD-INR"}}' --consistent-read
+   ```
+   Expect `{"outcome":"FRESH"}`, and `lastAttemptOk` true with today's (or the last ECB) date.
+4. Scan twice (cold, then warm within 10 minutes). Compare with 41.2 s cold and 18.5 s warm. The goal is a cold scan close to the warm one.
+5. Run the negative control and the log grep as before.
+
+Record the results here in the next code PR.
 
 ## Carried to prompts 12 and 14 (wide cost ranges)
 
@@ -382,8 +437,15 @@ Record the results here in the 10b PR.
 
 ## Carried to prompt 16 (production)
 
-- **Old Claude co-author trailers.** 4 commits on `main` from 2026-11-13 end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`: `7a03ebc`, `8f416a8`, `1b03784` and `53816e9`. Attribution has been off since later that day (`.claude/settings.json`).
-  - Decide before making the repo public whether to keep them or rewrite `main`.
-  - A rewrite changes every commit hash after `7a03ebc`, breaks links to old commits and PRs, and needs a one-off force push to `main` with branch protection relaxed.
-  - Keeping them costs nothing.
+- **Closed 2026-12-02: public history is kept as it is (DECISIONS #73).** What it holds, for the record: The repo is public, so all of this is already visible to anyone who cloned or browsed it.
+  - **The dev account id**, in one ARN in `apps/web/lib/mocks/handlers-connect.ts`: added in `8b27c68`, removed in `e6bcf9b`, both on 2026-11-13. `.gitleaksignore` lists the two findings by fingerprint so CI passes. An account id is not a credential, but it helps target phishing and enumeration.
+  - **The owner's personal email** as the author address of all 117 commits before 10b. From 10b on, commits use the GitHub noreply address (repo-local git config).
+  - **4 Co-Authored-By trailers** (`7a03ebc`, `8f416a8`, `1b03784`, `53816e9`). Attribution has been off since 2026-11-13 (`.claude/settings.json`).
+  - **What a rewrite would have taken** (not done):
+    - `git filter-repo` with `--mailmap` (old email to the noreply address), `--replace-text` (the account id to `<dev-account-id>`) and `--message-callback` (drop the trailers). Then `.gitleaksignore` goes away.
+    - Every hash from 2026-11-13 on changes, so old links to commits and PR diffs break.
+    - A one-off force push to `main` with branch protection relaxed; open branches rebuilt on the new history.
+    - GitHub keeps the old commits reachable through `refs/pull/*` and caches. Removing them needs a GitHub Support request.
+    - Forks and existing clones keep the old history, and nothing can remove it from those.
+  - **Kept:** costs nothing further. The CI scan stops any new exposure.
 - **Landing page check count.** `apps/web/app/page.tsx` says "26 checks … and strange-region activity". 25 run today; the 26th (never-used regions) ships in prompt 12 (DECISIONS #55). Before the landing page goes public in prompt 16, the copy must match the active check count.

@@ -1,0 +1,5 @@
+# Findings that are already in public history and were removed from the files on 2026-11-13.
+# Each line is commit:file:rule:line and holds no secret. Do not add new lines: fix the file instead.
+# Whether to rewrite this history is an open decision (NOTES, "Carried to prompt 16").
+8b27c68508d7b9b7b52725c121e4fff25e76532c:apps/web/lib/mocks/handlers-connect.ts:aws-account-id:75
+8b27c68508d7b9b7b52725c121e4fff25e76532c:apps/web/lib/mocks/handlers-connect.ts:aws-account-id-in-arn:75

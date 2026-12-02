@@ -14,7 +14,7 @@ describe("Settings", () => {
   it("lists AWS accounts with masked ids and status", async () => {
     renderWithProviders(<SettingsScreen />);
     const accounts = await screen.findByRole("region", { name: /AWS accounts/ });
-    await waitFor(() => expect(within(accounts).getByText("gbu-sbg-demo")).toBeInTheDocument());
+    await waitFor(() => expect(within(accounts).getByText("club-demo")).toBeInTheDocument());
     expect(within(accounts).getByText("4821 •••• 7731")).toBeInTheDocument();
     expect(within(accounts).getByText("Access removed")).toBeInTheDocument();
     expect(within(accounts).queryByText("482100007731")).not.toBeInTheDocument();

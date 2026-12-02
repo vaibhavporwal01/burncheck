@@ -1,36 +1,39 @@
-# Security loophole tracker
+# Security controls tracker
 
-Status of the 20 loopholes in SPEC "Security review: loopholes and fixes" (the full description and fix for each live there). Items 1 to 7 must be closed before any public deploy. Mark an item Closed only with a test or a config reference in the Evidence column.
+The 20 security areas from SPEC "Security review", with the controls in place today and the work planned for each. Areas 1 to 7 must be Closed before any public deploy (CLAUDE.md rule 10). An area is marked Closed only with a test or a config reference as evidence.
 
-| # | Loophole | Status | Evidence |
-|---|---|---|---|
-| 1 | Prompt injection through AWS data | In progress (ingest side) | `UntrustedText` (services/common) strips control and invisible format characters, including bidi overrides, and caps names at 64 code points the moment collectors read them (`UntrustedTextTest`, `Ec2InstanceCollectorTest`). It is for display and AI only; finding ids use the raw identifier (`FindingIdTest`). Still open: delimiting in prompts and chat tool scoping (prompt 13). |
-| 2 | Chat tool IDOR | Open | |
-| 3 | SSRF in the tutorial fetcher | Open | |
-| 4 | Spoofed auto-connect callbacks | Open | |
-| 5 | Phishing a victim into deploying an attacker's link | In progress (web) | Template puts the BurnCheck user email in the role description (`templates/burncheck-readonly.yaml`); Connect shows the email on the waiting card and the connected account alias plus masked id before the first scan (`connect-screen.test.tsx`). Server-side alias check: prompt 11 (with `POST /links`; moved from prompt 8, DECISIONS #41). |
-| 6 | Overbroad GitHub OIDC trust | In progress (dev done and proven) | `infra` `CicdStack`: trust is `StringEquals` on `aud = sts.amazonaws.com` and GitHub's immutable subject `sub = repo:vaibhavporwal01@175123863/burncheck@1456253166:ref:refs/heads/main` (numeric owner and repo ids, so a re-created repo with the same name cannot match; DECISIONS #45). The role can only assume the three CDK bootstrap roles. `CicdStackTest` pins the exact condition and fails on any wildcard. Deployed 2026-11-22; proven by Deploy dev run 45018652374 on `main` (success), after run 45016529994 was refused because the old name-form `sub` did not match. Still open: the separate prod role (prompt 16). |
-| 7 | XSS on the website | Open (partial) | Nonce-based CSP with `strict-dynamic`, no `unsafe-inline` scripts, `frame-ancestors 'none'` (ADR 0002; `lib/security/csp.test.ts`, `e2e/security.spec.ts` checks headers and zero violations on main routes). AWS strings render as React text only. Still open: AI answer sanitisation (prompt 13). |
-| 8 | Role name collision | In progress | Template names the role `BurnCheckReadOnly-<LinkSuffix>`; the scanner role may assume only `arn:aws:iam::*:role/BurnCheckReadOnly-*` (`ScanStackTest.theOnlyStsPermissionIsAssumeRoleOnStudentReadOnlyRoles`). A real role with a link suffix is deployed in the test-student account and refuses a dev administrator who holds the ExternalId (NOTES, prompt 8). The scanner builds its target only from the stored link, never the queue message, and refuses any role that is not `arn:aws:iam::<12 digits>:role/BurnCheckReadOnly-<suffix>` in the link's own account (`ScanTargetTest`). Proven on dev 2026-11-23 (NOTES, prompt 9a): the deployed scanner assumed `BurnCheckReadOnly-dev-test-student` with the link's ExternalId (CloudTrail: session `burncheck-dev-test-student`, 900 s, OK), and the same role refused a link with a wrong ExternalId (scan `FAILED`/`ACCESS_DENIED`). Still open: the account-ID index (prompt 11). |
-| 9 | Leaderboard gaming | Deferred (Events are v2) | |
-| 10 | Denial of wallet on AI | Open | |
-| 11 | Orphaned links | Open | |
-| 12 | Lock-screen leaks | Open | |
-| 13 | AI-written destructive commands | Open | |
-| 14 | False sense of safety from previews | Open | |
-| 15 | Template tampering | In progress | Connect shows the template SHA-256. `ReadOnlyRoleTemplateTest` (services/common) pins template = SPEC allowlist and the trust policy; `lib/policy.test.ts` pins the generated JSON to the template; CI fails on drift in either. IAM Access Analyzer: zero findings on both policies (2026-11-14, `templates/README.md`). Still open: immutable versioned S3 hosting of the template, write access for CI only, and the PutObject alarm (prompt 11, with the quick-create link; moved from prompt 8, DECISIONS #41). |
-| 16 | Verify endpoint as an oracle | In progress (web) | Every verify failure shows one generic message, and 429 shows the retry time (`connect-screen.test.tsx`). Server-side rate limit and uniform responses: prompt 11 (with `POST /links/{id}/verify`). |
-| 17 | IAM propagation delay | Open | |
-| 18 | App Check debug token in a release build | In progress (web done) | Web: debug token only when `NODE_ENV=development` and `NEXT_PUBLIC_APPCHECK_DEBUG=true` (`lib/firebase/client.ts`); CI `check:release` fails if the production bundle assigns `FIREBASE_APPCHECK_DEBUG_TOKEN`. Android: later. |
-| 19 | Personal data in AI prompts | Open | |
-| 20 | Play account deletion rule | Open | |
+This repository is public. This file describes controls and plans, not how to defeat them. Report a suspected vulnerability privately through GitHub's "Report a vulnerability" on this repo, not in an issue.
 
-## Other tracked items
+| # | Area | Status | Controls in place (evidence) | Planned |
+|---|---|---|---|---|
+| 1 | AWS data passed to the AI | In progress | Resource names are cleaned and length-capped the moment they are read, and travel as untrusted display text only (`UntrustedText`, `UntrustedTextTest`, `Ec2InstanceCollectorTest`). Finding ids use the raw identifier, never the display name (`FindingIdTest`). | Quoting in prompts and tool scoping (prompt 13) |
+| 2 | AI tool access to other users' data | Planned | Every user-owned table is keyed by uid, so data is read per user by key (ADR 0004). | Tools scoped to the caller's uid, with an eval (prompt 13) |
+| 3 | Tutorial URL fetching | Planned | | Isolated fetcher with an address allowlist, size and time limits (prompt 13) |
+| 4 | Auto-connect callbacks | Planned | | Callbacks accepted only for pending links and proven by AssumeRole (prompt 11) |
+| 5 | Connecting the wrong account | In progress | The template carries the BurnCheck user's email in the role description. Connect shows that email, then the connected account's alias and masked id, before the first scan (`connect-screen.test.tsx`). | Server-side alias confirmation with `POST /links` (prompt 11, DECISIONS #41) |
+| 6 | CI deploy credentials | In progress (dev closed) | GitHub OIDC, no stored keys. Trust is an exact match on audience and on GitHub's immutable subject for `main` (DECISIONS #45). The role can only assume the CDK bootstrap roles. `CicdStackTest` pins the condition and fails on any wildcard. Proven by Deploy dev runs since 2026-11-22. | A separate prod role (prompt 16) |
+| 7 | Cross-site scripting | In progress | Nonce-based CSP with `strict-dynamic`, no inline scripts, `frame-ancestors 'none'` (ADR 0002; `lib/security/csp.test.ts`, `e2e/security.spec.ts`). AWS strings render as React text only. | AI answer rendering rules (prompt 13) |
+| 8 | Which roles the scanner may assume | In progress | The scanner may assume only `BurnCheckReadOnly-*` roles (`ScanStackTest`). It builds its target only from the stored link, never from the queue message, and accepts only a role in the link's own account (`ScanTargetTest`). Each link has its own ExternalId. Proven on dev with a real role in a separate test account, including a wrong-ExternalId control that fails with `ACCESS_DENIED` (NOTES, prompts 9a, 9b and 10a). | Account-id index for links (prompt 11) |
+| 9 | Leaderboard integrity | Deferred | | Events are v2 |
+| 10 | AI spend | Planned | | Per-user quotas, a global daily cap and a circuit breaker (prompt 13) |
+| 11 | Links whose role was deleted | Planned | | Stop scheduling after repeated access-denied results (prompt 12) |
+| 12 | Notification content on lock screens | Planned | | Notifications carry no account or resource details (prompt 12) |
+| 13 | Destructive commands in AI answers | Planned | Fix steps come only from curated templates (`CheckRegistry`); evidence never carries resource names (DECISIONS #59). | Output validation for AI answers (prompt 13) |
+| 14 | Previews mistaken for the real product | Planned | Previews are password-protected and use mock data only (CLAUDE.md rule 10). | Preview banner and checks (prompt 15) |
+| 15 | Template integrity | In progress | Connect shows the template's SHA-256. `ReadOnlyRoleTemplateTest` pins the template to the SPEC allowlist and the trust policy, and `lib/policy.test.ts` pins the generated web copy; CI fails on drift. IAM Access Analyzer: zero findings (2026-11-14, `templates/README.md`). | Immutable, versioned hosting with CI-only writes and change alarms (prompt 11, DECISIONS #41) |
+| 16 | Account verification endpoint | In progress | The web app shows one generic message for every verify failure, and the retry time on 429 (`connect-screen.test.tsx`). | Server-side rate limit and uniform responses (prompt 11) |
+| 17 | IAM propagation after connecting | Planned | | Bounded verify retries (prompt 11) |
+| 18 | App Check debug token | In progress (web closed) | The debug token is used only in development with an explicit flag (`lib/firebase/client.ts`), and CI `check:release` fails if a production bundle sets it. | Android (prompt 17) |
+| 19 | Personal data in AI prompts | Planned | | Prompts carry ids and quoted resource data only (prompt 13) |
+| 20 | Play Store account deletion | Planned | | In-app and web deletion flow (prompts 11 and 17) |
 
-Not part of the 20 SPEC loopholes, but must be resolved before the stage they name.
+## Repository and infrastructure controls
 
-| Item | Status | Evidence |
+| Control | Status | Evidence |
 |---|---|---|
-| CDK bootstrap execution role is `AdministratorAccess` | Accepted for dev; **open for prod** | Dev bootstrapped 2026-11-14 with the default policy (DECISIONS #39). Prod must pass a narrower `--cloudformation-execution-policies` to `cdk bootstrap` before its first deploy (prompt 16). |
-| Dev HTTP and WebSocket APIs are public before loopholes 1 to 7 are closed (CLAUDE.md rule 10) | Known exception until prompts 11 and 12 | Deployed 2026-11-14 in `burncheck-dev-app`. They expose no data and no functionality: the HTTP API answers every `/v1/*` path with a 404 problem response (no routes until prompt 11), WebSocket `$connect` returns 401 (`WebSocketHandler`, `WebSocketHandlerTest`), and both stages are throttled to 20 rps with a burst of 40. Firebase auth and App Check arrive in prompt 11 (HTTP) and prompt 12 (WebSocket). **No web build may point at these URLs until then.** |
-
+| No secrets, account IDs, ARNs with account IDs or personal emails in the repo | Enforced | CI runs gitleaks over the full history on every push and PR (`.gitleaks.toml`), and CLAUDE.md rule 11 requires placeholders such as `<dev-account-id>`. |
+| Least-privilege roles per Lambda | Enforced | Each function has its own role with exact actions on exact tables; infra tests pin them and ban `dynamodb:Scan` (`ScanStackTest`, `GlobalGuardsTest`). |
+| Read-only access to student accounts | Enforced | 36 read-only actions, no wildcards (`ReadOnlyRoleTemplateTest`); only the scanner may assume student roles. |
+| Kill switch | Enforced | A soft switch is read before every AssumeRole, and a hard deny-all policy is ready to attach (`ScanStackTest`). |
+| CDK bootstrap policy | Dev: default policy; prod: planned | Prod is bootstrapped with a narrower execution policy before its first deploy (DECISIONS #39, prompt 16). |
+| Dev APIs before areas 1 to 7 close | Exception until prompts 11 and 12 | The dev APIs serve no data: the HTTP API has no routes and the WebSocket API refuses connections (`WebSocketHandlerTest`). Both are throttled, and no web build points at them until auth lands. |

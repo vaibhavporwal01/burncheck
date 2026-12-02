@@ -2,12 +2,14 @@ package com.burncheck.infra.stacks;
 
 import com.burncheck.infra.StageConfig;
 import com.burncheck.infra.constructs.ServiceFunction;
+import com.burncheck.store.Tables;
 import java.util.List;
 import java.util.Map;
 import software.amazon.awscdk.ArnComponents;
 import software.amazon.awscdk.Duration;
 import software.amazon.awscdk.Stack;
 import software.amazon.awscdk.StackProps;
+import software.amazon.awscdk.TimeZone;
 import software.amazon.awscdk.aws_apigatewayv2_integrations.HttpLambdaIntegration;
 import software.amazon.awscdk.aws_apigatewayv2_integrations.WebSocketLambdaIntegration;
 import software.amazon.awscdk.services.apigatewayv2.AddRoutesOptions;
@@ -20,12 +22,23 @@ import software.amazon.awscdk.services.apigatewayv2.ThrottleSettings;
 import software.amazon.awscdk.services.apigatewayv2.WebSocketApi;
 import software.amazon.awscdk.services.apigatewayv2.WebSocketRouteOptions;
 import software.amazon.awscdk.services.apigatewayv2.WebSocketStage;
+import software.amazon.awscdk.services.cloudwatch.Alarm;
+import software.amazon.awscdk.services.cloudwatch.ComparisonOperator;
+import software.amazon.awscdk.services.cloudwatch.MetricOptions;
+import software.amazon.awscdk.services.cloudwatch.TreatMissingData;
+import software.amazon.awscdk.services.cloudwatch.actions.SnsAction;
 import software.amazon.awscdk.services.iam.Effect;
 import software.amazon.awscdk.services.iam.PolicyStatement;
+import software.amazon.awscdk.services.lambda.EventInvokeConfigOptions;
+import software.amazon.awscdk.services.scheduler.CronOptionsWithTimezone;
+import software.amazon.awscdk.services.scheduler.Schedule;
+import software.amazon.awscdk.services.scheduler.ScheduleExpression;
+import software.amazon.awscdk.services.scheduler.targets.LambdaInvoke;
+import software.amazon.awscdk.services.sns.ITopic;
 import software.constructs.Construct;
 
 /**
- * The API (HTTP and WebSocket), the AI service and the notifier.
+ * The API (HTTP and WebSocket), the AI service, the notifier and the daily FX job.
  *
  * <p>Secrets are SSM Parameter Store SecureString values that are created by hand, never by CDK
  * (CloudFormation cannot create SecureString, and a value in a template would be a leak). This
@@ -47,10 +60,12 @@ public final class AppStack extends Stack {
   private final ServiceFunction webSocket;
   private final ServiceFunction ai;
   private final ServiceFunction notifier;
+  private final ServiceFunction fx;
   private final HttpApi httpApi;
   private final WebSocketApi webSocketApi;
 
-  public AppStack(Construct scope, String id, StackProps props, StageConfig config) {
+  public AppStack(
+      Construct scope, String id, StackProps props, StageConfig config, ITopic alertsTopic) {
     super(scope, id, props);
     Map<String, String> stageOnly = Map.of("STAGE", config.stage());
 
@@ -120,6 +135,8 @@ public final class AppStack extends Stack {
     allowReadingSecret(
         notifier, "ReadFirebaseServiceAccount", config, FIREBASE_SERVICE_ACCOUNT_PATH);
 
+    this.fx = fxJob(config, alertsTopic);
+
     this.httpApi =
         HttpApi.Builder.create(this, "HttpApi")
             .apiName(config.name("http"))
@@ -171,6 +188,82 @@ public final class AppStack extends Stack {
         .autoDeploy(true)
         .throttle(THROTTLE)
         .build();
+  }
+
+  /**
+   * The daily FX job: fetches the ECB USD to INR rate from Frankfurter and caches it on the
+   * reference table, keeping the last good rate when a day fails (DECISIONS #69). Its own role can
+   * read and write that one table and nothing else.
+   */
+  private ServiceFunction fxJob(StageConfig config, ITopic alertsTopic) {
+    ServiceFunction job =
+        new ServiceFunction(
+            this,
+            "Fx",
+            new ServiceFunction.Props(
+                config,
+                "fx",
+                "api",
+                "com.burncheck.api.entry.lambda.FxJobHandler::handleRequest",
+                512,
+                Duration.seconds(30),
+                null,
+                Map.of(
+                    "STAGE", config.stage(),
+                    "REFERENCE_TABLE", Tables.REFERENCE.tableName(config.prefix()))));
+    job.role()
+        .addToPolicy(
+            PolicyStatement.Builder.create()
+                .sid("CacheFxRate")
+                .effect(Effect.ALLOW)
+                .actions(List.of("dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"))
+                .resources(
+                    List.of(
+                        formatArn(
+                            ArnComponents.builder()
+                                .service("dynamodb")
+                                .resource("table")
+                                .resourceName(Tables.REFERENCE.tableName(config.prefix()))
+                                .build())))
+                .build());
+    job.alias()
+        .configureAsyncInvoke(
+            EventInvokeConfigOptions.builder()
+                .retryAttempts(2)
+                .maxEventAge(Duration.hours(2))
+                .build());
+
+    // The ECB publishes around 16:00 CET; Frankfurter has it well before 16:30 UTC.
+    Schedule.Builder.create(this, "FxDaily")
+        .scheduleName(config.name("fx-daily"))
+        .description("Refresh the cached USD to INR reference rate.")
+        .schedule(
+            ScheduleExpression.cron(
+                CronOptionsWithTimezone.builder()
+                    .hour("16")
+                    .minute("30")
+                    .timeZone(TimeZone.ETC_UTC)
+                    .build()))
+        .target(LambdaInvoke.Builder.create(job.alias()).retryAttempts(2).build())
+        .build();
+
+    Alarm.Builder.create(this, "FxJobFailed")
+        .alarmName(config.name("fx-job-failed"))
+        .alarmDescription(
+            "The FX job failed: clients see the last good USD to INR rate, marked stale.")
+        .metric(
+            job.function().metricErrors(MetricOptions.builder().period(Duration.hours(1)).build()))
+        .threshold(0)
+        .comparisonOperator(ComparisonOperator.GREATER_THAN_THRESHOLD)
+        .evaluationPeriods(1)
+        .treatMissingData(TreatMissingData.NOT_BREACHING)
+        .build()
+        .addAlarmAction(new SnsAction(alertsTopic));
+    return job;
+  }
+
+  public ServiceFunction fx() {
+    return fx;
   }
 
   private WebSocketRouteOptions webSocketRoute(String name) {

@@ -8,8 +8,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
-import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
@@ -24,6 +24,8 @@ final class PricingWiring {
 
   /** The Price List query API has endpoints in us-east-1, eu-central-1 and ap-south-1 only. */
   static final String PRICING_REGION = "PRICING_REGION";
+
+  static final int MAX_ATTEMPTS = 10;
 
   private PricingWiring() {}
 
@@ -46,7 +48,12 @@ final class PricingWiring {
             .region(pricingRegion)
             .overrideConfiguration(
                 ClientOverrideConfiguration.builder()
-                    .retryStrategy(RetryMode.ADAPTIVE_V2)
+                    // Adaptive retry with more attempts than the default 3: the Price List
+                    // throttles bursts, and a slower success beats a gap (NOTES, prompt 10a).
+                    .retryStrategy(
+                        AwsRetryStrategy.adaptiveRetryStrategy().toBuilder()
+                            .maxAttempts(MAX_ATTEMPTS)
+                            .build())
                     .apiCallTimeout(Duration.ofSeconds(90))
                     .build())
             .build();
