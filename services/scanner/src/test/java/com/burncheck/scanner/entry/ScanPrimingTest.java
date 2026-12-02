@@ -9,13 +9,19 @@ import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.SocketAddress;
 import java.net.URI;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.http.SdkHttpRequest;
 
 /**
@@ -117,6 +123,30 @@ class ScanPrimingTest {
   void runsAgainWithoutFailing() {
     ScanPriming.prime();
     ScanPriming.prime();
+    assertEquals(List.of(), connections);
+  }
+
+  @Test
+  void primesInASnapStartInit() {
+    Optional<PrimingHttpClient> http =
+        ScanPriming.primeIfSnapStart(Map.of("AWS_LAMBDA_INITIALIZATION_TYPE", "snap-start"));
+
+    assertTrue(http.isPresent(), "a SnapStart init must prime");
+    assertTrue(http.get().requests().size() >= 20, "every collector ran");
+    assertEquals(List.of(), connections);
+  }
+
+  /** On-demand init is capped at 10 s and priming costs about 5.5 s on dev (DECISIONS #74). */
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"on-demand", "provisioned-concurrency", "SNAP-START", ""})
+  void skipsEveryOtherInit(String initType) {
+    Map<String, String> environment = new HashMap<>();
+    if (initType != null) {
+      environment.put("AWS_LAMBDA_INITIALIZATION_TYPE", initType);
+    }
+
+    assertEquals(Optional.empty(), ScanPriming.primeIfSnapStart(environment));
     assertEquals(List.of(), connections);
   }
 }

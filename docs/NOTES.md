@@ -403,7 +403,55 @@ Deploy dev run 46923133472 ran from `main` at `d80d6a7` (PR #15) and succeeded.
 4. Scan twice (cold, then warm within 10 minutes). Compare with 41.2 s cold and 18.5 s warm. The goal is a cold scan close to the warm one.
 5. Run the negative control and the log grep as before.
 
-Record the results here in the next code PR.
+### Measured on dev (2026-12-02, 10b)
+
+Deploy dev run 46932561456 (#9) ran from `main` at `3d6154e` (PR #16), 17:15 to 17:22 UTC, and succeeded.
+- The `app` and `scan` stacks are `UPDATE_COMPLETE`; the other three are unchanged.
+- The scanner's `live` alias points at version 7 and `burncheck-dev-pricing` at version 2. Both are 91,401,562 bytes, with SnapStart on. `burncheck-dev-fx` is at version 1 (28,722,987 bytes, 512 MB).
+- Schedules: `burncheck-dev-pricing-weekly` and `burncheck-dev-fx-daily`. Alarms `pricing-job-failed`, `fx-job-failed` and `scan-dlq-not-empty` are all OK.
+
+**Init time with priming (DECISIONS #71).** The scanner's snapshot init went from 2.8 to 3.3 s (version 6) to **8.3 to 8.8 s** (version 7), about 5.5 s more. That is far above the 0.8 s measured in a cold test JVM.
+- The init runs once per published version, when the snapshot is taken, and no scan pays it. The scanner's cold restore went to 794 ms (it was 468 to 480 ms in 9a).
+- Without SnapStart, Lambda allows an init of at most 10 s, and 8.8 s is close to that. Priming must stay behind SnapStart.
+
+**Pricing job**, invoked by hand at 17:25 UTC (version 2):
+- 3 min 23 s, 260 MB of 1024, restore 413 ms.
+- `regions=36 written=340 notOffered=20 retried=0 failed=[]`. The 10 pairs that were throttled in 10a, among them `us-east-1|rds`, `ap-northeast-1|ec2` and `ap-northeast-1|rds`, now have items. The reference table holds 340 price items plus the FX item.
+- `retried=0`: with 2 regions in parallel and 10 attempts, nothing was throttled at all, so the retry pass has not yet run on dev. Only `RefreshPricesTest` covers it.
+- `pricing-job-failed` went back to OK at 17:29 UTC.
+
+**FX job**, invoked by hand at 17:25 UTC: `fx: FRESH`, 3.2 s, 178 MB of 512, restore 674 ms. The item holds rate `92.99` for 2026-12-02 and `lastAttemptOk` true.
+
+**Scans of the test-student account** (no running resources). The cold scan was the first invocation of version 7; the warm one was queued 8 s after it finished.
+
+| | 10a cold | 10b cold | 10a warm | 10b warm |
+|---|---|---|---|---|
+| Lambda duration | 41.2 s | **23.2 s** | 18.5 s | 18.3 s |
+| Restore | – | 794 ms | – | – |
+| Lease | – | 1,182 ms | – | 36 ms |
+| Link read | – | 52 ms | – | 13 ms |
+| Kill switch (SSM) | – | 450 ms | – | 23 ms |
+| AssumeRole | – | 155 ms | – | 30 ms |
+| Region list | 6.5 s | 0.7 s | 0.7 s | 0.6 s |
+| Account read | 37.6 s | 19.8 s | 18.3 s | 18.2 s |
+| Price table read | 0.7 s | 0.8 s | 0 s (cached) | 0 s (cached) |
+| Checks | – | 60 ms | – | 0 ms |
+| Finish | – | 37 ms | – | 45 ms |
+| EC2 summed call time | 78.9 s | 60.2 s | 52.2 s | 52.0 s |
+| Max memory | 489 MB | 490 MB | 489 MB | 497 MB |
+
+- Scans `8e40b642-…` (cold) and `e4ceff0c-…` (warm), link `8afff079-…`: both `COMPLETED`, with 4 findings (2 HIGH, 2 MEDIUM), no gaps, 4 notes, registry version 3, burn $0 exact, and no runway date (paid plan). Same as 10a.
+- **Cold vs warm: 4.9 s apart, down from 22.7 s.** The goal (a cold scan close to the warm one) is met for the student-session paths: the account read is 19.8 s cold against 18.2 s warm.
+  - About 2.6 s of what is left is the first own-account calls (lease, kill switch, price read, AssumeRole). Priming leaves these out on purpose (#71): their first calls must be real and happen after restore.
+  - The warm scan is still bounded by EC2's 17 regions, with its slowest calls at 52 s summed. Next come SageMaker (17.3 s) and ELB (11.6 s).
+- **Negative control (wrong ExternalId):** scan `37b42c69-…` on link `f3186e31-…` is `FAILED`, `ACCESS_DENIED`. The Lambda took 141 ms and the scan 138 ms (lease 36, link 11, kill switch 24, AssumeRole 33, finish 31).
+- **Log check.** All 70 lines of the scanner, pricing and FX logs from the deploy to the end of the scans: 0 account ids (either account), 0 twelve-digit numbers, 0 ARNs outside the platform's INIT/RESTORE lines, and 0 ExternalId matches.
+
+**CI on the PR #16 merge.**
+- The GitHub outage meant CI never ran on the PR #16 branch, and CI #50 (`d80d6a7`) was cancelled.
+- CI #52 on `3d6154e` passed gitleaks, web and e2e, but the Gradle build failed. `PriceCatalogTest.ec2LinuxOnDemandByInstanceType` hit a `NullPointerException`: the `ap-south-1|ec2` entry was missing.
+- **Cause.** Since #70, `RefreshPrices` writes from 2 virtual threads at once, but the test's capture store put into a plain `HashMap`, so a write could be lost. The bug is in the test only: the real store writes to DynamoDB, and `RefreshPricesTest` already used a `ConcurrentHashMap`.
+- **Fix.** The capture map is now a `ConcurrentHashMap`. The failure never reproduced locally, before or after the fix (15 repeated runs after it, all passing).
 
 ## Carried to prompts 12 and 14 (wide cost ranges)
 
