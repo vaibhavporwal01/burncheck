@@ -9,7 +9,7 @@
 | Trust policy | One principal: the exact BurnCheck scanner role ARN. It must also present this link's `ExternalId`. |
 | Revoking | Delete the stack. Access ends at once. |
 
-The scanner role is different per stage. On dev it is `arn:aws:iam::<dev account id>:role/burncheck-dev-scanner` (DECISIONS #32).
+The scanner role is different per stage. On dev it is `arn:aws:iam::<dev-account-id>:role/burncheck-dev-scanner` (DECISIONS #32).
 
 ## Changing the permissions
 
@@ -39,7 +39,7 @@ node -e '
     Version: "2012-10-17",
     Statement: [{
       Effect: "Allow",
-      Principal: { AWS: "arn:aws:iam::111122223333:role/burncheck-dev-scanner" },
+      Principal: { AWS: "arn:aws:iam::<dev-account-id>:role/burncheck-dev-scanner" },
       Action: "sts:AssumeRole",
       Condition: { StringEquals: { "sts:ExternalId": "x".repeat(40) } },
     }],

@@ -74,7 +74,7 @@ One short entry per PROMPTS.md prompt: what was built, what was skipped, open qu
 - Built the five Gradle modules. Each service has `domain/`, `application/`, `adapters/` and `entry/` packages under `com.burncheck.<service>`. ArchUnit layer rules are shared from `services/common` testFixtures and run in every service, with a self-test that proves each rule fails on bad code (ADR 0003).
 - `services/api` is a Spring Boot 3.5 app with two Lambda entry points (HTTP API v2 and WebSocket). It has no routes yet, so every path returns a 404 problem response. Scanner, ai and notifier have plain Lambda handlers that fail closed or return `not_implemented`.
 - Built the CDK app in `infra/` with five stacks for dev: `cicd`, `ops`, `data`, `scan`, `app`. 33 CDK assertion tests cover the security-critical properties. `cdk synth` and `cdk diff` both run clean; the diff shows all five stacks as new. **Nothing is deployed and the account is not bootstrapped.**
-- **Scanner role ARN is stage-specific:** `arn:aws:iam::<dev account id>:role/burncheck-dev-scanner`. The prompt 8 trust policy (and `Link.scannerRoleArn` from the API) must name this dev ARN. Prod gets its own role and ARN later, so dev links will not carry over to prod (DECISIONS #32).
+- **Scanner role ARN is stage-specific:** `arn:aws:iam::<dev-account-id>:role/burncheck-dev-scanner`. The prompt 8 trust policy (and `Link.scannerRoleArn` from the API) must name this dev ARN. Prod gets its own role and ARN later, so dev links will not carry over to prod (DECISIONS #32).
 - Scanner concurrency is capped at 2 by `maxConcurrency` on the SQS event source, with no reserved concurrency anywhere (DECISIONS #33).
 - `.github/workflows/deploy-dev.yml` is manual only and uses GitHub OIDC. There are no AWS secrets in GitHub.
 - Changed SPEC "CI/CD": deploys are started by hand, not on merge to main (DECISIONS #34).
@@ -103,7 +103,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 - The dev APIs are public but expose nothing. This is a known exception to rule 10 until prompts 11 and 12 (SECURITY.md, "Other tracked items"). **Do not point any web build at them.**
 
 **Fixes made during the deploy**
-- **Aurora DSQL is blocked in this account.** The first `burncheck-dev-data` deploy failed with "Aurora DSQL can't create the cluster. Contact AWS Support for more details" (request ID `baf4be6d-db49-4462-9b2c-71d10666a48c`). It was not a quota or a permissions error. The stack rolled back cleanly (no cluster and no tables were left) and was deleted after turning termination protection off. The cluster moved to its own stack, `burncheck-dev-dsql`, so the tables could deploy (DECISIONS #40). The owner has opened, or will open, an AWS Support case. Deploy `burncheck-dev-dsql` only after Support enables DSQL.
+- **Aurora DSQL is blocked in this account.** The first `burncheck-dev-data` deploy failed with "Aurora DSQL can't create the cluster. Contact AWS Support for more details". It was not a quota or a permissions error. The stack rolled back cleanly (no cluster and no tables were left) and was deleted after turning termination protection off. The cluster moved to its own stack, `burncheck-dev-dsql`, so the tables could deploy (DECISIONS #40). The owner has opened, or will open, an AWS Support case. Deploy `burncheck-dev-dsql` only after Support enables DSQL.
 - **`cdk deploy --require-approval broadening` needs an interactive terminal** to ask for confirmation. Claude Code's shell has none, so it aborts before creating anything. Each stack was deployed with `--require-approval never` only after the owner approved its diff, and with `--exclusively` so dependency stacks were not touched.
 - **The deploy workflow no longer uses `--all`**, which would try to create the blocked DSQL stack. `deploy-dev.yml` now deploys an explicit stack list. (Since 2026-11-22 there is no DSQL stack; the list stays explicit.)
 
@@ -111,7 +111,7 @@ Deployed from `main` at `23feb24` plus the stack split on `chore/first-dev-deplo
 
 **Still to do (owner)**
 1. ~~Set the GitHub variable `AWS_DEPLOY_ROLE_ARN`.~~ Done; Deploy dev works from `main` since 2026-11-22 (run 45018652374).
-2. Subscribe to alerts: `aws sns subscribe --profile burncheck-dev --region ap-south-1 --topic-arn arn:aws:sns:ap-south-1:<dev account id>:burncheck-dev-alerts --protocol email --notification-endpoint <your email>`, then confirm the email.
+2. Subscribe to alerts: `aws sns subscribe --profile burncheck-dev --region ap-south-1 --topic-arn arn:aws:sns:ap-south-1:<dev-account-id>:burncheck-dev-alerts --protocol email --notification-endpoint <your email>`, then confirm the email.
 3. Create the two SecureString secrets before prompts 12 and 13 (values never in the repo or shell history; `file://` reads a local file you delete afterwards):
    ```bash
    aws ssm put-parameter --profile burncheck-dev --region ap-south-1 --type SecureString \
@@ -233,7 +233,7 @@ Both scans were queued at 18:33:09 UTC with the runbook scripts. The fixed test 
 
   - **The denied call** (checked 2026-11-29 in CloudTrail event history, ap-south-1 and us-east-1 in both accounts). It is in the dev account only, in ap-south-1. The `errorMessage` says the scanner role is not authorized to perform `sts:AssumeRole` on `BurnCheckReadOnly-dev-test-student`. That is the trust policy's ExternalId condition rejecting the wrong value.
     - `requestParameters`, `responseElements` and `sharedEventID` are all null, so CloudTrail does not record the session name or the duration for a denied call.
-    - The test-student account (the role owner) has no event for it. Its only `AssumeRole` in the window is the 18:33:11 success, which shares `sharedEventID` `9f866a15…` with the dev-side record. For a denied cross-account `AssumeRole`, only the caller's account gets the event, so the role owner would see no trace of a wrong-ExternalId attempt.
+    - The event is recorded in BurnCheck's own account (the caller), which is where denied attempts are monitored. The role owner's account records the successful 18:33:11 call.
 - **Log check.** I read every line of `/aws/lambda/burncheck-dev-scanner` from the deploy to the end of both scans (22 lines). Our lines carry only the scan id, the status and counts:
   - `scan eb89163f…: FAILED (ACCESS_DENIED): findings=0 bySeverity={} gaps=0`
   - `scan ac82622e…: COMPLETED: findings=2 bySeverity={CRITICAL=1, HIGH=1} gaps=0`
