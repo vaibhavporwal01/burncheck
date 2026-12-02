@@ -15,6 +15,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/bc/empty-state";
 import { Money } from "@/components/bc/money";
+import { MoneyRange } from "@/components/bc/money-range";
+import { RunwayBasis } from "@/components/bc/runway-basis";
 import { PageHeader } from "@/components/bc/page-header";
 import { SeverityBadge } from "@/components/bc/severity-badge";
 import { ErrorState, Loading, Skeleton } from "@/components/bc/states";
@@ -31,6 +33,7 @@ import { useFindings, useHistory, useInventory, useReport, useRunway } from "@/l
 import { regionName } from "@/lib/aws/regions";
 import { serviceLabel } from "@/lib/aws/services";
 import { centsToDecimal, downloadCsv, toCsv } from "@/lib/csv";
+import { costRange, sumRanges, type CentsRange } from "@/lib/cost";
 import { shortDate } from "@/lib/format";
 import { RUNWAY_TONE, runwayPercent } from "@/lib/runway";
 import { cn } from "@/lib/utils";
@@ -128,7 +131,7 @@ function Summary({
       <Cell label="Monthly burn">
         <span className="flex items-end gap-1.5">
           <Big className="text-primary">
-            <Money cents={report.burnMonthlyCents} />
+            <MoneyRange cents={report.burnMonthlyCents} range={report.burnMonthlyRange} />
           </Big>
           <Unit>/mo</Unit>
         </span>
@@ -161,6 +164,7 @@ function Summary({
               <Money cents={runway.creditsRemainingCents} balance /> left
               {runway.projectedRunOutOn ? ` · runs out ${shortDate(runway.projectedRunOutOn)}` : ""}
             </p>
+            <RunwayBasis runway={runway} />
           </>
         ) : (
           <Skeleton className="h-8 w-24" />
@@ -168,7 +172,7 @@ function Summary({
       </Cell>
       <Cell label="Saved this month">
         <Big className="text-mint-text">
-          <Money cents={history?.savedTotalCents ?? 0} />
+          <MoneyRange cents={history?.savedTotalCents ?? 0} range={history?.savedTotalRange} />
         </Big>
         <p className="text-body-s text-secondary">
           {fixedThisMonth} {fixedThisMonth === 1 ? "finding" : "findings"} fixed and verified
@@ -200,7 +204,11 @@ function FindingRow({ f }: { f: FindingSummary }) {
         </span>
         <span className="w-24 shrink-0 text-right">
           {f.estimatedMonthlyCents > 0 ? (
-            <Money cents={f.estimatedMonthlyCents} className="text-mono-m text-primary" />
+            <MoneyRange
+              cents={f.estimatedMonthlyCents}
+              range={f.estimatedMonthlyRange}
+              className="text-mono-m text-primary"
+            />
           ) : (
             <span className="num text-mono-m text-tertiary" aria-label="No direct cost">
               —
@@ -347,7 +355,11 @@ function BurnByService({ report }: { report: Schemas["Report"] }) {
                 />
               </span>
               <span className="flex-1 text-right">
-                <Money cents={r.monthlyCents} className="text-mono-s text-primary" />
+                <MoneyRange
+                  cents={r.monthlyCents}
+                  range={r.monthlyRange}
+                  className="text-mono-s text-primary"
+                />
               </span>
             </li>
           ))}
@@ -358,13 +370,13 @@ function BurnByService({ report }: { report: Schemas["Report"] }) {
 }
 
 function Regions({ resources, scanned }: { resources: Schemas["Resource"][]; scanned: number }) {
-  const byRegion = new Map<string, number>();
+  const byRegion = new Map<string, CentsRange>();
   for (const r of resources) {
     if (r.region && r.estimatedMonthlyCents > 0) {
-      byRegion.set(r.region, (byRegion.get(r.region) ?? 0) + r.estimatedMonthlyCents);
+      byRegion.set(r.region, sumRanges([byRegion.get(r.region) ?? sumRanges([]), costRange(r)]));
     }
   }
-  const rows = [...byRegion.entries()].sort((a, b) => b[1] - a[1]);
+  const rows = [...byRegion.entries()].sort((a, b) => b[1].maxCents - a[1].maxCents);
   const dots = ["bg-ember", "bg-amber", "bg-blue"];
   const clean = Math.max(0, scanned - rows.length);
   return (
@@ -379,14 +391,14 @@ function Regions({ resources, scanned }: { resources: Schemas["Resource"][]; sca
         <span className="num text-mono-s text-tertiary">{scanned} scanned</span>
       </div>
       <ul className="flex flex-col gap-3">
-        {rows.map(([region, cents], i) => (
+        {rows.map(([region, range], i) => (
           <li key={region} className="flex items-center justify-between">
             <span className="flex items-center gap-2">
               <span aria-hidden className={cn("size-1.5 rounded-full", dots[i] ?? "bg-tertiary")} />
               <span className="num text-mono-s text-primary">{region}</span>
               <span className="text-body-s text-tertiary">{regionName(region)}</span>
             </span>
-            <Money cents={cents} className="text-mono-s text-primary" />
+            <MoneyRange cents={range.minCents} range={range} className="text-mono-s text-primary" />
           </li>
         ))}
         <li className="flex items-center justify-between">

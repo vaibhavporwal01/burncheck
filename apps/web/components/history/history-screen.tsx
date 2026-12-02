@@ -12,7 +12,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Money, useFxRate } from "@/components/bc/money";
+import { useFxRate } from "@/components/bc/money";
+import { MoneyRange } from "@/components/bc/money-range";
+import { RunwayBasis } from "@/components/bc/runway-basis";
+import { isRange } from "@/lib/cost";
 import { PageHeader } from "@/components/bc/page-header";
 import { SeverityBadge } from "@/components/bc/severity-badge";
 import { ErrorState, Loading, Skeleton } from "@/components/bc/states";
@@ -347,7 +350,9 @@ function HistoryChart({ points, runOut }: { points: Point[]; runOut: string | nu
                     {fmt(p.creditsRemainingCents, true)}
                   </td>
                   <td className="px-3 text-right num text-mono-s text-primary">
-                    {fmt(p.burnMonthlyCents)}
+                    {isRange(p.burnMonthlyRange)
+                      ? `${fmt(p.burnMonthlyRange.minCents)}–${fmt(p.burnMonthlyRange.maxCents)}`
+                      : fmt(p.burnMonthlyCents)}
                   </td>
                   <td className="px-3 text-right num text-mono-s text-secondary">
                     {p.score ?? "—"}
@@ -406,18 +411,30 @@ export function HistoryScreen() {
                   : "the highest in this range"
               }
             >
-              <Money cents={now?.burnMonthlyCents ?? 0} className="text-primary" />
+              <MoneyRange
+                cents={now?.burnMonthlyCents ?? 0}
+                range={now?.burnMonthlyRange}
+                className="text-primary"
+              />
               <span className="pb-1 text-mono-m text-tertiary">/mo</span>
             </Stat>
             <Stat label="Peak" hint={peak ? shortDate(peak.date) : "—"}>
-              <Money cents={peak?.burnMonthlyCents ?? 0} className="text-ember-text" />
+              <MoneyRange
+                cents={peak?.burnMonthlyCents ?? 0}
+                range={peak?.burnMonthlyRange}
+                className="text-ember-text"
+              />
               <span className="pb-1 text-mono-m text-tertiary">/mo</span>
             </Stat>
             <Stat
               label="Saved"
               hint={`${h.fixed.length} ${h.fixed.length === 1 ? "finding" : "findings"} fixed and verified`}
             >
-              <Money cents={h.savedTotalCents} className="text-mint-text" />
+              <MoneyRange
+                cents={h.savedTotalCents}
+                range={h.savedTotalRange}
+                className="text-mint-text"
+              />
               <span className="pb-1 text-mono-m text-tertiary">/mo</span>
             </Stat>
             <Stat
@@ -434,6 +451,7 @@ export function HistoryScreen() {
           </div>
 
           <HistoryChart points={h.points} runOut={runway.data?.projectedRunOutOn ?? null} />
+          {runway.data ? <RunwayBasis runway={runway.data} className="-mt-3" /> : null}
 
           <section
             aria-labelledby="fixed-heading"
@@ -490,8 +508,9 @@ export function HistoryScreen() {
                         </td>
                         <td className="px-4 text-right">
                           {f.savedMonthlyCents > 0 ? (
-                            <Money
+                            <MoneyRange
                               cents={f.savedMonthlyCents}
+                              range={f.savedMonthlyRange}
                               className="text-mono-m text-mint-text"
                             />
                           ) : (

@@ -5,6 +5,8 @@ import { AlertTriangle, ArrowRight, Check, LoaderCircle, RotateCw } from "lucide
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Money } from "@/components/bc/money";
+import { MoneyRange } from "@/components/bc/money-range";
+import { costRange, sumRanges } from "@/lib/cost";
 import { SeverityBadge } from "@/components/bc/severity-badge";
 import { ErrorState, Skeleton } from "@/components/bc/states";
 import { OnboardingShell } from "@/components/onboarding/onboarding-shell";
@@ -12,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import type { Schemas } from "@/lib/api/client";
 import { useLink, useScan } from "@/lib/api/hooks";
 import { maskAccountId } from "@/lib/format";
-import { sumCents } from "@/lib/money";
 import type { RegionProgress, ScanProgressState } from "@/lib/scan/use-scan-progress";
 import { useScanProgress } from "@/lib/scan/use-scan-progress";
 import { cn } from "@/lib/utils";
@@ -115,7 +116,7 @@ function FoundSoFar({
         .slice(0, TOP_FINDINGS),
     [findings],
   );
-  const total = sumCents(findings.map((f) => f.estimatedMonthlyCents));
+  const total = sumRanges(findings.map(costRange));
   const more = findings.length - top.length;
 
   return (
@@ -128,7 +129,12 @@ function FoundSoFar({
           {complete ? "Found" : "Found so far"}{" "}
           <span className="num text-tertiary">({findings.length})</span>
         </h2>
-        <Money cents={total} perMonth className="text-mono-m text-primary" />
+        <MoneyRange
+          cents={total.minCents}
+          range={total}
+          perMonth
+          className="text-mono-m text-primary"
+        />
       </header>
       {findings.length === 0 ? (
         <p className="border-t border-subtle px-4 py-3 text-body-s text-tertiary">
@@ -152,7 +158,11 @@ function FoundSoFar({
               </span>
               <span className="w-24 shrink-0 text-right">
                 {f.estimatedMonthlyCents > 0 ? (
-                  <Money cents={f.estimatedMonthlyCents} className="text-mono-m text-primary" />
+                  <MoneyRange
+                    cents={f.estimatedMonthlyCents}
+                    range={f.estimatedMonthlyRange}
+                    className="text-mono-m text-primary"
+                  />
                 ) : (
                   <span className="num text-mono-m text-tertiary" aria-label="No direct cost">
                     —

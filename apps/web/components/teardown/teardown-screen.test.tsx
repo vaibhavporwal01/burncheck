@@ -35,7 +35,9 @@ describe("Teardown", () => {
     expect(order.findIndex((t) => t.includes("eks-workshop-demo"))).toBeLessThan(
       order.findIndex((t) => t.includes("nat-0f3a91c2d7")),
     );
-    expect(screen.getByRole("region", { name: "Still burning" })).toHaveTextContent("$148/mo");
+    expect(screen.getByRole("region", { name: "Still burning" })).toHaveTextContent(
+      /\$148– to \$153\/mo/,
+    );
 
     await user.click(within(list).getByRole("button", { name: /Re-check .*nat-0f3a91c2d7/ }));
     await waitFor(() => expect(nav.replace).toHaveBeenCalledTimes(2), { timeout: 4000 });

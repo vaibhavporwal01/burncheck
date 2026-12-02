@@ -3,7 +3,8 @@
 import { ChevronDown, ChevronRight, Sparkles } from "lucide-react";
 import { useState } from "react";
 import type { Column } from "@/components/bc/data-table";
-import { Money } from "@/components/bc/money";
+import { MoneyRange } from "@/components/bc/money-range";
+import { costRange, sumRanges } from "@/lib/cost";
 import type { Schemas } from "@/lib/api/client";
 import { shortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -95,7 +96,7 @@ export function ProjectGroups({
           </tr>
         </thead>
         {groups.map((g) => {
-          const total = g.rows.reduce((t, r) => t + r.estimatedMonthlyCents, 0);
+          const total = sumRanges(g.rows.map(costRange));
           const open = !collapsed.has(g.id);
           const Chevron = open ? ChevronDown : ChevronRight;
           return (
@@ -127,7 +128,7 @@ export function ProjectGroups({
                       </span>
                     </button>
                     <span className="num text-mono-m text-primary">
-                      <Money cents={total} perMonth />
+                      <MoneyRange cents={total.minCents} range={total} perMonth />
                     </span>
                   </div>
                   {g.explanation && open ? (

@@ -15,7 +15,13 @@ describe("Home", () => {
     expect(await screen.findByRole("region", { name: "Account score" })).toHaveTextContent(
       "41/100",
     );
-    expect(screen.getByRole("region", { name: "Monthly burn" })).toHaveTextContent("$148/mo");
+    // The NAT gateway's data is unknown, so the burn is a range and the runway says so.
+    expect(screen.getByRole("region", { name: "Monthly burn" })).toHaveTextContent(
+      /\$148– to \$153\/mo/,
+    );
+    expect(screen.getByRole("region", { name: "Credits runway" })).toHaveTextContent(
+      /Based on the high end of your burn \(\$5\.03\/day\)/,
+    );
     expect(await screen.findByText("28")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Saved this month" })).toHaveTextContent("$51");
     expect(screen.getByRole("alert")).toHaveTextContent("Access key flagged as exposed by AWS");

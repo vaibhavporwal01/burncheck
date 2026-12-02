@@ -1,4 +1,5 @@
 import type { Schemas } from "@/lib/api/client";
+import { NAT_RANGE } from "./ranges";
 
 /** Placeholder scanner role (AWS documentation account id). */
 export const MOCK_SCANNER_ROLE_ARN = "arn:aws:iam::111122223333:role/burncheck-scanner";
@@ -139,18 +140,21 @@ const RAW_RESOURCES: R[] = [
     9,
     PROJECT_EKS,
   ),
-  res(
-    2,
-    "vpc",
-    "NAT gateway · vpc-09b1e2a4",
-    "nat-0f3a91c2d7",
-    null,
-    "us-east-1",
-    "available",
-    3285,
-    9,
-    PROJECT_EKS,
-  ),
+  {
+    ...res(
+      2,
+      "vpc",
+      "NAT gateway · vpc-09b1e2a4",
+      "nat-0f3a91c2d7",
+      null,
+      "us-east-1",
+      "available",
+      NAT_RANGE.minCents,
+      9,
+      PROJECT_EKS,
+    ),
+    estimatedMonthlyRange: NAT_RANGE,
+  },
   res(
     3,
     "ec2",
@@ -446,7 +450,8 @@ export const FINDINGS: Finding[] = [
     severity: "high",
     region: "us-east-1",
     resource: ref(2),
-    estimatedMonthlyCents: 3285,
+    estimatedMonthlyCents: NAT_RANGE.minCents,
+    estimatedMonthlyRange: NAT_RANGE,
     firstSeenAt: iso(9 * DAY),
     whatItIs: "A NAT gateway lets instances in private subnets reach the internet.",
     whyItCosts:
@@ -864,7 +869,15 @@ export const SCANNED_AT = iso(4 * MIN);
 
 const CREDITS_TOTAL = 20000;
 const CREDITS_LEFT = 14218;
-const DAILY_BURN = 493; // ≈ $148.37/mo ÷ 30
+/** Burn is $148.37 to $152.87 a month (the NAT gateway's data is unknown). */
+const BURN = { minCents: 14837, maxCents: 14837 + NAT_RANGE.maxCents - NAT_RANGE.minCents };
+/** Daily burn at each end: × 24 / 730, the scanner's month. */
+const DAILY_BURN_RANGE = {
+  minCents: Math.round((BURN.minCents * 24) / 730),
+  maxCents: Math.round((BURN.maxCents * 24) / 730),
+};
+/** The runway projects from the high end (DECISIONS, prompt 10a). */
+const DAILY_BURN = DAILY_BURN_RANGE.maxCents; // 503
 const DAYS_LEFT = Math.floor(CREDITS_LEFT / DAILY_BURN); // 28
 
 export const runway: Schemas["Runway"] = {
@@ -874,7 +887,8 @@ export const runway: Schemas["Runway"] = {
   creditsRemainingCents: CREDITS_LEFT,
   creditsTotalCents: CREDITS_TOTAL,
   dailyBurnCents: DAILY_BURN,
-  burnBasis: "exact",
+  dailyBurnRange: DAILY_BURN_RANGE,
+  burnBasis: "rangeHigh",
   planExpiresOn: isoDate(170 * DAY),
   projectedRunOutOn: isoDate(DAYS_LEFT * DAY),
   daysLeft: DAYS_LEFT,
@@ -894,6 +908,15 @@ export function buildHistory(range: "30d" | "90d" | "12m"): Schemas["History"] {
       date: isoDate(-d * DAY),
       score,
       burnMonthlyCents: burn,
+      // The NAT gateway (from the workshop 9 days ago) makes the burn a range.
+      ...(d <= 9
+        ? {
+            burnMonthlyRange: {
+              minCents: burn,
+              maxCents: burn + NAT_RANGE.maxCents - NAT_RANGE.minCents,
+            },
+          }
+        : {}),
       creditsRemainingCents: CREDITS_LEFT + spentSince,
       projected: false,
     });
@@ -902,7 +925,8 @@ export function buildHistory(range: "30d" | "90d" | "12m"): Schemas["History"] {
     points.push({
       date: isoDate(d * DAY),
       score: null,
-      burnMonthlyCents: 14837,
+      burnMonthlyCents: BURN.minCents,
+      burnMonthlyRange: BURN,
       creditsRemainingCents: Math.max(0, CREDITS_LEFT - d * DAILY_BURN),
       projected: true,
     });
