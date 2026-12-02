@@ -85,6 +85,15 @@ public final class DynamoScanLease implements ScanLease {
     update.setSeverityCounts(counts);
     update.setCoverageGaps(outcome.gaps().stream().map(CoverageGap::encode).toList());
     update.setCoverageNotes(outcome.notes().stream().map(CoverageNote::id).toList());
+    outcome
+        .burn()
+        .ifPresent(burn -> {
+          update.setBurnLowCents(burn.monthly().low());
+          update.setBurnHighCents(burn.monthly().high());
+          update.setBurnBasis(burn.runway().burnBasis().name());
+          burn.runway().projectedRunOutOn().ifPresent(d -> update.setRunwayOn(d.toString()));
+          burn.runway().daysLeft().ifPresent(update::setRunwayDaysLeft);
+        });
     update.setExpiresAt(outcome.finishedAt().plus(RETENTION).getEpochSecond());
     return update(update, ownedBy(lease));
   }

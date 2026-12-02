@@ -6,6 +6,8 @@ import com.burncheck.scanner.domain.Finding;
 import com.burncheck.scanner.domain.inventory.Inventory;
 import com.burncheck.scanner.domain.inventory.Kinds;
 import com.burncheck.scanner.domain.inventory.NatGateway;
+import com.burncheck.scanner.domain.pricing.Estimates;
+import com.burncheck.scanner.domain.pricing.PriceTable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,9 +25,14 @@ public final class NatGatewayCheck implements Check {
 
   @Override
   public List<Finding> evaluate(Inventory inventory) {
+    return evaluate(inventory, PriceTable.EMPTY);
+  }
+
+  @Override
+  public List<Finding> evaluate(Inventory inventory, PriceTable prices) {
     return inventory.all(Kinds.NAT_GATEWAYS).stream()
         .filter(nat -> BILLING_STATES.contains(nat.state()))
-        .map(nat -> finding(inventory, nat))
+        .map(nat -> finding(inventory, nat).withMonthlyCost(Estimates.natGateway(prices, nat)))
         .toList();
   }
 

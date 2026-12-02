@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.burncheck.common.checks.CheckRegistry;
 import com.burncheck.common.domain.Severity;
+import com.burncheck.common.money.CentsRange;
+import com.burncheck.common.money.Runway;
 import com.burncheck.common.security.UntrustedText;
 import com.burncheck.scanner.application.port.Lease;
 import com.burncheck.scanner.domain.CoverageGap;
@@ -18,6 +20,7 @@ import com.burncheck.store.items.ScanItem;
 import com.burncheck.store.testing.DynamoDbLocal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -170,6 +173,39 @@ class DynamoScanLeaseTest {
     assertEquals(CheckRegistry.VERSION, row.getCheckRegistryVersion());
     assertEquals(end.toString(), row.getFinishedAt());
     assertEquals(end.plus(Duration.ofDays(30)).getEpochSecond(), row.getExpiresAt());
+  }
+
+  @Test
+  void burnAndRunwayAreStoredWithTheSummary() {
+    Lease a = lease.acquire(request, "A", T0, T0.plus(LEASE)).orElseThrow();
+    CentsRange burn = new CentsRange(8118, 44_618);
+    Runway runway =
+        Runway.project(LocalDate.of(2026, 11, 29), Optional.of(10_000L), Optional.empty(), burn);
+
+    assertTrue(
+        lease.finish(
+            a,
+            ScanOutcome.finished(
+                List.of(),
+                List.of(),
+                List.of(),
+                Optional.of(new ScanOutcome.Burn(burn, runway)),
+                T0.plusSeconds(60))));
+
+    ScanItem row = row();
+    assertEquals(8118L, row.getBurnLowCents());
+    assertEquals(44_618L, row.getBurnHighCents());
+    assertEquals("RANGE_HIGH", row.getBurnBasis());
+    assertEquals("2026-12-05", row.getRunwayOn());
+    assertEquals(6L, row.getRunwayDaysLeft());
+  }
+
+  @Test
+  void aFailedScanStoresNoBurn() {
+    Lease a = lease.acquire(request, "A", T0, T0.plus(LEASE)).orElseThrow();
+    assertTrue(lease.finish(a, ScanOutcome.failed(ScanStatus.FAILED, "ACCESS_DENIED", T0)));
+    assertEquals(null, row().getBurnLowCents());
+    assertEquals(null, row().getRunwayOn());
   }
 
   @Test

@@ -61,6 +61,7 @@ class ScanQueueHandlerTest {
         target -> {
           throw new AssertionError("never assumes");
         },
+        regions -> com.burncheck.scanner.domain.pricing.PriceTable.EMPTY,
         Checks.ALL,
         Clock.systemUTC(),
         () -> "attempt",
@@ -106,6 +107,7 @@ class ScanQueueHandlerTest {
             },
             () -> true,
             target -> null,
+            regions -> com.burncheck.scanner.domain.pricing.PriceTable.EMPTY,
             Checks.ALL,
             Clock.systemUTC(),
             () -> "attempt",

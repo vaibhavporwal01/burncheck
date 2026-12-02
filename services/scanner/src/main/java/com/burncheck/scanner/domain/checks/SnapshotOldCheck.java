@@ -6,6 +6,8 @@ import com.burncheck.scanner.domain.Finding;
 import com.burncheck.scanner.domain.inventory.EbsSnapshot;
 import com.burncheck.scanner.domain.inventory.Inventory;
 import com.burncheck.scanner.domain.inventory.Kinds;
+import com.burncheck.scanner.domain.pricing.Estimates;
+import com.burncheck.scanner.domain.pricing.PriceTable;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -24,10 +26,15 @@ public final class SnapshotOldCheck implements Check {
 
   @Override
   public List<Finding> evaluate(Inventory inventory) {
+    return evaluate(inventory, PriceTable.EMPTY);
+  }
+
+  @Override
+  public List<Finding> evaluate(Inventory inventory, PriceTable prices) {
     Instant cutoff = inventory.readAt().minus(MAX_AGE);
     return inventory.all(Kinds.EBS_SNAPSHOTS).stream()
         .filter(s -> s.started().map(t -> t.isBefore(cutoff)).orElse(false))
-        .map(s -> finding(inventory, s))
+        .map(s -> finding(inventory, s).withMonthlyCost(Estimates.snapshot(prices, s)))
         .toList();
   }
 

@@ -5,23 +5,24 @@ import com.burncheck.scanner.application.port.AssumeRoleDeniedException;
 import com.burncheck.scanner.application.port.KillSwitch;
 import com.burncheck.scanner.application.port.Lease;
 import com.burncheck.scanner.application.port.LinkReader;
+import com.burncheck.scanner.application.port.PriceTableReader;
 import com.burncheck.scanner.application.port.ReadTimings;
 import com.burncheck.scanner.application.port.RetryableScanException;
 import com.burncheck.scanner.application.port.RoleAssumer;
 import com.burncheck.scanner.application.port.ScanLease;
 import com.burncheck.scanner.domain.CoverageNotes;
-import com.burncheck.scanner.domain.Finding;
 import com.burncheck.scanner.domain.InvalidLinkException;
 import com.burncheck.scanner.domain.ScanOutcome;
 import com.burncheck.scanner.domain.ScanRequest;
 import com.burncheck.scanner.domain.ScanStatus;
 import com.burncheck.scanner.domain.ScanTarget;
 import com.burncheck.scanner.domain.checks.Check;
+import com.burncheck.scanner.domain.checks.ScanEvaluation;
 import com.burncheck.scanner.domain.inventory.Inventory;
+import com.burncheck.scanner.domain.pricing.PriceTable;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,8 @@ import java.util.function.Supplier;
  *   <li>Take the lease. If another attempt holds a live one, or the scan is finished, stop.
  *   <li>Load the link from storage (never from the message).
  *   <li>Read the soft kill switch, immediately before AssumeRole.
- *   <li>Assume the student's role once, read every region, run every check.
+ *   <li>Assume the student's role once, read every region.
+ *   <li>Read the price table, run every check with prices, add up the burn and project the runway.
  *   <li>Write the outcome, only while still holding the lease.
  * </ol>
  *
@@ -65,6 +67,7 @@ public final class RunScan {
   private final LinkReader links;
   private final KillSwitch killSwitch;
   private final RoleAssumer roles;
+  private final PriceTableReader prices;
   private final List<Check> checks;
   private final Clock clock;
   private final Supplier<String> attemptIds;
@@ -83,6 +86,7 @@ public final class RunScan {
       LinkReader links,
       KillSwitch killSwitch,
       RoleAssumer roles,
+      PriceTableReader prices,
       List<Check> checks,
       Clock clock,
       Supplier<String> attemptIds,
@@ -93,6 +97,7 @@ public final class RunScan {
     this.links = Objects.requireNonNull(links);
     this.killSwitch = Objects.requireNonNull(killSwitch);
     this.roles = Objects.requireNonNull(roles);
+    this.prices = Objects.requireNonNull(prices);
     this.checks = List.copyOf(checks);
     this.clock = Objects.requireNonNull(clock);
     this.attemptIds = Objects.requireNonNull(attemptIds);
@@ -166,15 +171,32 @@ public final class RunScan {
     }
     timings.lap("read");
 
-    List<Finding> findings = new ArrayList<>();
-    for (Check check : checks) {
-      findings.addAll(check.evaluate(inventory));
-    }
+    PriceTable table = prices(request, inventory.regions());
+    timings.lap("price");
+    ScanEvaluation evaluation = ScanEvaluation.run(checks, inventory, table);
     timings.lap("checks");
     return finish(
         lease,
-        ScanOutcome.finished(findings, inventory.gaps(), CoverageNotes.forScan(inventory), now()),
+        ScanOutcome.finished(
+            evaluation.findings(),
+            inventory.gaps(),
+            CoverageNotes.forScan(inventory, evaluation.unpriced()),
+            Optional.of(new ScanOutcome.Burn(evaluation.burnMonthly(), evaluation.runway())),
+            now()),
         timings);
+  }
+
+  /**
+   * The price table for these regions. If it cannot be read the scan still finishes, unpriced, with
+   * the price-unavailable note: a missing estimate is better than a missing scan.
+   */
+  private PriceTable prices(ScanRequest request, List<String> regions) {
+    try {
+      return prices.read(regions);
+    } catch (RuntimeException e) {
+      log.info(request.scanId(), "prices unreadable, scanning without: " + e.getClass().getName());
+      return PriceTable.EMPTY;
+    }
   }
 
   private Disposition finish(Lease lease, ScanOutcome outcome, Timings timings) {
@@ -193,7 +215,17 @@ public final class RunScan {
               + " gaps="
               + outcome.gaps().size()
               + " notes="
-              + outcome.notes().size());
+              + outcome.notes().size()
+              + outcome
+                  .burn()
+                  .map(b ->
+                      " burnCents="
+                          + b.monthly().low()
+                          + ".."
+                          + b.monthly().high()
+                          + " runwayDays="
+                          + b.runway().daysLeft().map(String::valueOf).orElse("none"))
+                  .orElse(""));
     } else {
       log.info(lease.scanId(), "lease lost before finishing; the newer attempt owns the scan");
     }

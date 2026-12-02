@@ -25,7 +25,10 @@ public final class RdsInstanceCollector implements Collector<RdsInstance> {
                 UntrustedText.of(d.dbInstanceIdentifier()),
                 d.engine(),
                 d.dbInstanceClass(),
-                d.dbInstanceStatus()))
+                d.dbInstanceStatus(),
+                Boolean.TRUE.equals(d.multiAZ()),
+                d.allocatedStorage() == null ? 0 : d.allocatedStorage(),
+                d.storageType() == null ? "" : d.storageType()))
         .toList();
   }
 }

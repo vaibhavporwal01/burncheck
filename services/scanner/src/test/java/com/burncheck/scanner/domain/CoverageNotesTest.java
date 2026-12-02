@@ -37,8 +37,20 @@ class CoverageNotesTest {
         CoverageNotes.forScan(withPlan(AccountPlan.NONE))
             .contains(CheckRegistry.PROMO_CREDITS_NOT_CHECKED));
     assertEquals(
-        CheckRegistry.NOT_CHECKED,
+        List.of(
+            CheckRegistry.S3_ACL_NOT_CHECKED,
+            CheckRegistry.ELASTICACHE_SERVERLESS_NOT_CHECKED,
+            CheckRegistry.EKS_OPENSEARCH_COUNT_ONLY,
+            CheckRegistry.PROMO_CREDITS_NOT_CHECKED),
         CoverageNotes.forScan(Inventory.builder("111122223333", List.of(), NOW).build()));
+  }
+
+  @Test
+  void thePriceNoteAppearsOnlyWhenSomethingWasNotPriced() {
+    assertFalse(
+        CoverageNotes.forScan(withPlan("FREE"), false).contains(CheckRegistry.PRICE_UNAVAILABLE));
+    assertTrue(
+        CoverageNotes.forScan(withPlan("FREE"), true).contains(CheckRegistry.PRICE_UNAVAILABLE));
   }
 
   @Test
@@ -46,7 +58,7 @@ class CoverageNotesTest {
     ScanOutcome outcome =
         ScanOutcome.finished(List.of(), List.of(), CheckRegistry.NOT_CHECKED, NOW);
     assertEquals(ScanStatus.COMPLETED, outcome.status());
-    assertEquals(4, outcome.notes().size());
+    assertEquals(CheckRegistry.NOT_CHECKED.size(), outcome.notes().size());
     assertFalse(ScanOutcome.failed(ScanStatus.FAILED, "X", NOW).notes().iterator().hasNext());
   }
 

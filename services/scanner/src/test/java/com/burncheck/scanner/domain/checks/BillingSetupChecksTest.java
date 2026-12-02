@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.burncheck.common.domain.Severity;
+import com.burncheck.common.money.Runway;
 import com.burncheck.scanner.domain.Finding;
 import com.burncheck.scanner.domain.inventory.AccountPlan;
 import com.burncheck.scanner.domain.inventory.Budget;
+import com.burncheck.scanner.domain.inventory.Inventory;
 import com.burncheck.scanner.domain.inventory.Kinds;
 import com.burncheck.scanner.domain.inventory.MetricAlarm;
 import java.time.Duration;
@@ -73,6 +75,23 @@ class BillingSetupChecksTest {
     assertEquals("8735", f.get(0).evidence().get("remainingCreditsCents"));
     assertEquals("10", f.get(0).evidence().get("daysLeft"));
     assertEquals(NOW.plus(Duration.ofDays(10)).toString(), f.get(0).evidence().get("expiresAt"));
+    FixPlaceholders.assertResolvable(f);
+  }
+
+  @Test
+  void creditsUsedUpBeforeThePlanEndsDriveTheSeverity() {
+    // $87.35 left, 120 days to the end date, but $300 a month ($9.86 a day) uses it up in 8 days.
+    AccountPlan plan = free("ACTIVE", 120);
+    Inventory inventory = inventory().add(Kinds.ACCOUNT_PLAN, List.of(plan)).build();
+    Runway runway =
+        ScanEvaluation.runway(inventory, new com.burncheck.common.money.CentsRange(7300, 30_000));
+
+    List<Finding> f = new CreditsRunwayCheck().evaluate(inventory, runway);
+
+    assertEquals(Severity.MEDIUM, f.get(0).severity());
+    assertEquals("8", f.get(0).evidence().get("daysLeft"));
+    assertEquals("986", f.get(0).evidence().get("dailyBurnCents"));
+    assertEquals("RANGE_HIGH", f.get(0).evidence().get("burnBasis"));
     FixPlaceholders.assertResolvable(f);
   }
 

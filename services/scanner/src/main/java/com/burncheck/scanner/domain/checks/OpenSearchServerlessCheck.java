@@ -6,6 +6,8 @@ import com.burncheck.scanner.domain.Finding;
 import com.burncheck.scanner.domain.inventory.Inventory;
 import com.burncheck.scanner.domain.inventory.Kinds;
 import com.burncheck.scanner.domain.inventory.OpenSearchCollection;
+import com.burncheck.scanner.domain.pricing.Estimates;
+import com.burncheck.scanner.domain.pricing.PriceTable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +22,16 @@ public final class OpenSearchServerlessCheck implements Check {
 
   @Override
   public List<Finding> evaluate(Inventory inventory) {
+    return evaluate(inventory, PriceTable.EMPTY);
+  }
+
+  @Override
+  public List<Finding> evaluate(Inventory inventory, PriceTable prices) {
     return inventory.all(Kinds.OPENSEARCH_COLLECTIONS).stream()
         .filter(collection -> "ACTIVE".equals(collection.status()))
-        .map(collection -> finding(inventory, collection))
+        .map(collection ->
+            finding(inventory, collection)
+                .withMonthlyCost(Estimates.openSearchCollection(prices, collection)))
         .toList();
   }
 

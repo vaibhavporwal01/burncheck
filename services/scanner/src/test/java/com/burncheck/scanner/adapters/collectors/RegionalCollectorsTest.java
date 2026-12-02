@@ -293,6 +293,9 @@ class RegionalCollectorsTest {
                         .engine("postgres")
                         .dbInstanceClass("db.t3.micro")
                         .dbInstanceStatus("stopped")
+                        .multiAZ(true)
+                        .allocatedStorage(20)
+                        .storageType("gp3")
                         .build())
                 .build();
           }
@@ -308,7 +311,15 @@ class RegionalCollectorsTest {
     assertEquals(
         List.of(
             new RdsInstance(
-                R, "arn:db", UntrustedText.of("db1"), "postgres", "db.t3.micro", "stopped")),
+                R,
+                "arn:db",
+                UntrustedText.of("db1"),
+                "postgres",
+                "db.t3.micro",
+                "stopped",
+                true,
+                20,
+                "gp3")),
         new RdsInstanceCollector().collect(clients, R));
   }
 
