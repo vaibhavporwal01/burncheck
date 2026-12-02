@@ -350,6 +350,20 @@ Both scans were queued at 20:10:29 UTC with the runbook scripts.
 
 Record the results here in the 10b PR.
 
+## Carried to prompts 12 and 14 (wide cost ranges)
+
+- **Say which finding makes the burn range wide, then let the user narrow it.** Some ranges are wide because the read-only role cannot see a size (DECISIONS #65).
+  - Example: a SageMaker endpoint is $43.80 to $591.74 a month per instance (ml.t2.medium to ml.g4dn.xlarge in ap-south-1). An OpenSearch domain is $38.69 to $236.52.
+  - One such finding can decide the high-end burn, and the runway projects from that high end (#66). A student then sees a short runway without knowing why.
+- **Prompt 12 (the worker writes results).** When one finding's range width (max − min) is more than half of the total burn's range width, store its finding id on the scan summary, and send it as `Report.burnRangeDrivenBy` (contract change first). Compute it in `ScanEvaluation` from integer cents, next to the burn.
+- **Prompt 14 (real API in the web app).**
+  - Under the burn tile and the runway caption, show: "Most of this range is one SageMaker endpoint whose size we can't see", linking to that finding.
+  - On the finding, offer "Set the real instance type". The user picks from the price keys we have for that service and region (a select list, not free text). The estimate becomes exact and is labelled "size you entered".
+- **Rules for the user-entered size.**
+  - It is the user's claim, not AWS data. It is stored per finding (the finding id is stable across scans, ADR 0004) and checked against the price table keys with Zod and Bean Validation.
+  - It is ownership-checked like any finding write (404 if not owned), and it never changes severity or Fixed status (only re-check does).
+  - It is dropped if a later scan shows the resource changed. If the role ever gains a permission that reveals the size (for example `sagemaker:DescribeEndpointConfig`), the scan's own value wins. Adding that permission needs the owner's approval (CLAUDE.md rule 1).
+
 ## Carried to prompt 15 (security pass)
 
 - **Clean up the CDK assets bucket with `cdk gc`, not a lifecycle expiry.** Every deploy uploads new Lambda zips (the scanner zip alone is 91 MB) to `cdk-hnb659fds-assets-<account>-ap-south-1`, and nothing removes old ones. On 2026-12-02 it held 42 objects, 249 MB: about $0.01 a month, but it only grows.
