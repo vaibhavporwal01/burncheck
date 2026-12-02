@@ -72,8 +72,10 @@ public final class BurnCheckApp {
             app,
             config.name("app"),
             props(
-                config, "BurnCheck " + config.stage() + ": HTTP and WebSocket APIs, AI, notifier"),
-            config);
+                config,
+                "BurnCheck " + config.stage() + ": HTTP and WebSocket APIs, AI, notifier, FX"),
+            config,
+            ops.alertsTopic());
     return new Stacks(cicd, ops, data, scan, application);
   }
 
