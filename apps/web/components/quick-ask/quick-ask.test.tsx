@@ -17,7 +17,7 @@ function renderQA() {
 async function openPanel(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /Ask BurnCheck/ }));
   await waitFor(() =>
-    expect(screen.getByTestId("quick-ask-context")).toHaveTextContent("vaibhav-personal"),
+    expect(screen.getByTestId("quick-ask-context")).toHaveTextContent("student-personal"),
   );
 }
 
