@@ -1,0 +1,54 @@
+# gitleaks configuration (CLAUDE.md security rule 11).
+# The default rules find secrets and tokens. Two extra rules fail on real AWS account ids, which
+# this public repo must never contain: docs and code use placeholders such as <dev-account-id>, and
+# code reads account ids from the environment.
+
+title = "burncheck"
+
+[extend]
+useDefault = true
+
+# A 12-digit AWS account id inside an ARN.
+[[rules]]
+id = "aws-account-id-in-arn"
+description = "AWS account id in an ARN"
+regex = '''arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:(\d{12}):'''
+secretGroup = 1
+keywords = ["arn:aws"]
+
+# Any other standalone 12-digit number: account ids appear in prose, configs and CLI examples too.
+[[rules]]
+id = "aws-account-id"
+description = "Standalone 12-digit number (possible AWS account id)"
+regex = '''(?:^|[^0-9A-Za-z.+/=_-])(\d{12})(?:$|[^0-9A-Za-z.+/=_-])'''
+secretGroup = 1
+
+# Placeholders and fakes that are safe to publish. Add a new fake here, never a real id.
+[[allowlists]]
+description = "documented placeholder and test account ids"
+targetRules = ["aws-account-id-in-arn", "aws-account-id"]
+regexTarget = "secret"
+regexes = [
+  '''^0{11}[0-9]$''',      # 000000000000 to 000000000009: CI synth and test fixtures
+  '''^111122223333$''',    # AWS documentation placeholder
+  '''^123456789012$''',    # AWS documentation placeholder
+  '''^111111111111$''',    # infra and api test app
+  '''^444455556666$''',    # scanner test: a second account
+  '''^482100007731$''',    # web mock: masked account shown in the UI
+  '''^778800441122$''',    # web mock: connect flow
+  '''^903400001186$''',    # web mock: second linked account
+]
+
+# Default-rule false positives, matched narrowly by content (not by file).
+[[allowlists]]
+description = "known false positives"
+regexTarget = "line"
+regexes = [
+  '''AWSCompromisedKeyQuarantineV\d''',              # AWS managed policy name
+  '''FINDING_[A-Z]+ = "[0-9a-f]{8}-[0-9a-f-]{27}"''', # UUID constants in web mocks
+]
+
+# Generated and vendored files.
+[[allowlists]]
+description = "lockfiles"
+paths = ['''(^|/)pnpm-lock\.yaml$''', '''(^|/)gradle/wrapper/''']

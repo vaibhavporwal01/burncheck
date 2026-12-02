@@ -15,6 +15,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Secret scan over the full history on every push and PR, docs-only included (CLAUDE.md rule 11).
+  # The binary is a pinned release checked against its published SHA-256; no marketplace action.
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tarball"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+      - name: Scan every commit
+        # --redact keeps any finding's value out of the job log.
+        run: >-
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose
+          --config .gitleaks.toml --exit-code 1 .
+
   # Docs-only pushes and PRs (*.md, docs/** except docs/SPEC.md) skip the jobs below. A job skipped
   # by its `if` reports success, so this never blocks a merge if these checks become required.
   # It fails open: anything it cannot decide, or its own failure, runs the full CI.
