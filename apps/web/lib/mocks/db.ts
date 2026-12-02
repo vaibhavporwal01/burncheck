@@ -1,4 +1,6 @@
 import type { Schemas } from "@/lib/api/client";
+import { costRange, sumRanges } from "@/lib/cost";
+import { rangeField, totalOf } from "./ranges";
 import {
   FINDINGS,
   fxRate,
@@ -119,10 +121,11 @@ export function buildReport(): Schemas["Report"] {
   }
   const penalty = open.reduce((t, f) => t + WEIGHT[f.severity], 0);
 
-  const byService = new Map<string, number>();
+  const byService = new Map<string, Schemas["CentsRange"]>();
   for (const r of db.resources) {
     if (r.estimatedMonthlyCents > 0) {
-      byService.set(r.service, (byService.get(r.service) ?? 0) + r.estimatedMonthlyCents);
+      const soFar = byService.get(r.service) ?? { minCents: 0, maxCents: 0 };
+      byService.set(r.service, sumRanges([soFar, costRange(r)]));
     }
   }
 
@@ -145,12 +148,17 @@ export function buildReport(): Schemas["Report"] {
     status: "complete",
     scannedAt: SCANNED_AT,
     score: Math.max(0, 100 - penalty),
-    burnMonthlyCents: db.resources.reduce((t, r) => t + r.estimatedMonthlyCents, 0),
+    burnMonthlyCents: totalOf(db.resources).minCents,
+    ...rangeField("burnMonthlyRange", totalOf(db.resources)),
     regionsScanned: SCAN_REGIONS.length,
     findingsBySeverity: counts,
     fixFirst,
     burnByService: [...byService.entries()]
-      .map(([service, monthlyCents]) => ({ service, monthlyCents }))
+      .map(([service, range]) => ({
+        service,
+        monthlyCents: range.minCents,
+        ...rangeField("monthlyRange", range),
+      }))
       .sort((a, b) => b.monthlyCents - a.monthlyCents),
     coverageGaps: [],
     // The notes a Free plan account gets (CheckRegistry.NOT_CHECKED in services/common).
@@ -185,5 +193,10 @@ export function recheck(f: Finding): Schemas["RecheckResult"] {
   f.snooze = null;
   const resourceId = f.resource?.resourceId;
   if (resourceId) db.resources = db.resources.filter((r) => r.id !== resourceId);
-  return { outcome: "fixed", finding: f, savedMonthlyCents: f.estimatedMonthlyCents };
+  return {
+    outcome: "fixed",
+    finding: f,
+    savedMonthlyCents: f.estimatedMonthlyCents,
+    ...rangeField("savedMonthlyRange", costRange(f)),
+  };
 }

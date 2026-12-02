@@ -1,5 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 import type { Schemas } from "@/lib/api/client";
+import { costRange } from "@/lib/cost";
+import { rangeField } from "./ranges";
 import { db, LINK_ID } from "./db";
 import { ADMIN_USERS, buildAdminOverview, buildPreview } from "./fixtures-extra";
 
@@ -44,6 +46,7 @@ function buildTeardown(planId: string | null): Schemas["Teardown"] {
     resourceId: r.id,
     findingId: r.openFindingIds[0] ?? null,
     estimatedMonthlyCents: r.estimatedMonthlyCents,
+    ...rangeField("estimatedMonthlyRange", costRange(r)),
     state: "still_running",
   }));
   // Items the user already removed (re-checked) show as gone.

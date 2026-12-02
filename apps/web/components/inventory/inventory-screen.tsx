@@ -7,7 +7,7 @@ import { DropdownMenu as DM } from "radix-ui";
 import { useMemo, useState } from "react";
 import { DataTable, type Column, type SortState } from "@/components/bc/data-table";
 import { EmptyState } from "@/components/bc/empty-state";
-import { Money } from "@/components/bc/money";
+import { MoneyRange } from "@/components/bc/money-range";
 import { PageHeader } from "@/components/bc/page-header";
 import { SeverityBadge } from "@/components/bc/severity-badge";
 import { ErrorState, Loading, Skeleton } from "@/components/bc/states";
@@ -258,7 +258,11 @@ export function InventoryScreen() {
       className: "w-[100px]",
       cell: (r) =>
         r.estimatedMonthlyCents > 0 ? (
-          <Money cents={r.estimatedMonthlyCents} className="text-mono-m text-primary" />
+          <MoneyRange
+            cents={r.estimatedMonthlyCents}
+            range={r.estimatedMonthlyRange}
+            className="text-mono-m text-primary"
+          />
         ) : (
           <span className="num text-mono-m text-tertiary">$0</span>
         ),
@@ -289,7 +293,11 @@ export function InventoryScreen() {
           header ? (
             <span className="flex items-end gap-2.5">
               <span className="flex items-end gap-1.5">
-                <Money cents={header.totalMonthlyCents} className="text-mono-l text-primary" />
+                <MoneyRange
+                  cents={header.totalMonthlyCents}
+                  range={header.totalMonthlyRange}
+                  className="text-mono-l text-primary"
+                />
                 <span className="pb-1 num text-mono-m text-tertiary">/mo</span>
               </span>
               <span className="pb-1 text-body-s text-tertiary">{header.totalCount} resources</span>
@@ -370,7 +378,8 @@ export function InventoryScreen() {
         </div>
         {first && filtered ? (
           <p className="text-body-s text-tertiary" aria-live="polite">
-            {first.totalCount} match · <Money cents={first.totalMonthlyCents} perMonth />
+            {first.totalCount} match ·{" "}
+            <MoneyRange cents={first.totalMonthlyCents} range={first.totalMonthlyRange} perMonth />
           </p>
         ) : null}
       </div>

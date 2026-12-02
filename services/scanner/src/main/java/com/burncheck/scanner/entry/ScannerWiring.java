@@ -6,7 +6,9 @@ import com.burncheck.scanner.adapters.aws.SsmKillSwitch;
 import com.burncheck.scanner.adapters.aws.StsRoleAssumer;
 import com.burncheck.scanner.adapters.collectors.Collectors;
 import com.burncheck.scanner.adapters.dynamo.DynamoLinkReader;
+import com.burncheck.scanner.adapters.dynamo.DynamoPriceTable;
 import com.burncheck.scanner.adapters.dynamo.DynamoScanLease;
+import com.burncheck.scanner.application.CachedPriceTable;
 import com.burncheck.scanner.application.RunScan;
 import com.burncheck.scanner.domain.checks.Checks;
 import java.time.Clock;
@@ -28,6 +30,7 @@ final class ScannerWiring {
 
   static final String LINKS_TABLE = "LINKS_TABLE";
   static final String SCANS_TABLE = "SCANS_TABLE";
+  static final String REFERENCE_TABLE = "REFERENCE_TABLE";
   static final String KILL_SWITCH_PARAMETER = "KILL_SWITCH_PARAMETER";
   static final String LEASE_SECONDS = "LEASE_SECONDS";
   static final String SCAN_BUDGET_SECONDS = "SCAN_BUDGET_SECONDS";
@@ -42,6 +45,7 @@ final class ScannerWiring {
     // Read every setting first, so a missing one fails before any client is built.
     String scansTable = required(env, SCANS_TABLE);
     String linksTable = required(env, LINKS_TABLE);
+    String referenceTable = required(env, REFERENCE_TABLE);
     String killSwitchParameter = required(env, KILL_SWITCH_PARAMETER);
     Duration lease = Duration.ofSeconds(Long.parseLong(required(env, LEASE_SECONDS)));
     Duration budget = Duration.ofSeconds(Long.parseLong(required(env, SCAN_BUDGET_SECONDS)));
@@ -69,6 +73,7 @@ final class ScannerWiring {
                     Collectors.GLOBAL,
                     Collectors.REGIONAL,
                     clock)),
+        new CachedPriceTable(new DynamoPriceTable(dynamo, referenceTable), clock),
         Checks.ALL,
         clock,
         () -> UUID.randomUUID().toString(),

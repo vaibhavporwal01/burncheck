@@ -6,6 +6,8 @@ import com.burncheck.scanner.domain.Finding;
 import com.burncheck.scanner.domain.inventory.Ec2Instance;
 import com.burncheck.scanner.domain.inventory.Inventory;
 import com.burncheck.scanner.domain.inventory.Kinds;
+import com.burncheck.scanner.domain.pricing.Estimates;
+import com.burncheck.scanner.domain.pricing.PriceTable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,9 +24,16 @@ public final class Ec2RunningCheck implements Check {
 
   @Override
   public List<Finding> evaluate(Inventory inventory) {
+    return evaluate(inventory, PriceTable.EMPTY);
+  }
+
+  @Override
+  public List<Finding> evaluate(Inventory inventory, PriceTable prices) {
     return inventory.all(Kinds.EC2_INSTANCES).stream()
         .filter(instance -> RUNNING.equals(instance.state()))
-        .map(instance -> finding(inventory.accountId(), instance))
+        .map(instance ->
+            finding(inventory.accountId(), instance)
+                .withMonthlyCost(Estimates.ec2(prices, instance)))
         .toList();
   }
 

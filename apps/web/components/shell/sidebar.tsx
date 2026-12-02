@@ -33,7 +33,7 @@ import { signOut, useAuth } from "@/lib/auth/store";
 import { useQuickAskStore } from "@/lib/stores/quick-ask";
 import { ANONYMOUS_USER, useCurrencyStore } from "@/lib/stores/currency";
 import { maskAccountId } from "@/lib/format";
-import { RUNWAY_TONE, runwayPercent } from "@/lib/runway";
+import { fromHighEnd, RUNWAY_TONE, runwayPercent } from "@/lib/runway";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_NAV, isActive, MAIN_NAV } from "./nav";
 
@@ -89,7 +89,10 @@ function AccountSwitcher() {
   );
 }
 
-/** Sidebar credits runway card. Amber under 14 days, red under 7 (SPEC "States to design"). */
+/**
+ * Sidebar credits runway card. Amber at 14 days or fewer, red at 7 (SPEC "States to design"). Says
+ * when the date comes from the high end of a ranged burn.
+ */
 function RunwayCard() {
   const { data: r, isError } = useRunway();
   if (!r) {
@@ -131,6 +134,9 @@ function RunwayCard() {
         {formatMoney(r.creditsRemainingCents, "USD", undefined, { balance: true })} of{" "}
         {formatMoney(r.creditsTotalCents, "USD", undefined, { balance: true })} left
       </span>
+      {fromHighEnd(r) ? (
+        <span className="text-label-s text-tertiary">Based on high-end burn</span>
+      ) : null}
     </Link>
   );
 }

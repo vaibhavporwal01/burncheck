@@ -9,4 +9,7 @@ public record RdsInstance(
     UntrustedText name,
     String engine,
     String instanceClass,
-    String status) {}
+    String status,
+    boolean multiAz,
+    int allocatedStorageGib,
+    String storageType) {}

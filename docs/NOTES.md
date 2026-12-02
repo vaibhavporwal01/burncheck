@@ -266,6 +266,57 @@ Follow the 9a runbook above (steps 1 to 6). Expected on the test-student account
 
 Record the results here in the next code PR.
 
+### Proven on dev (2026-11-29, 9b)
+
+**Deploy dev run 46301779732** ran from `main` at `0ef62b0` (PR #13 plus the split workflow from #14), 19:35:45 to 19:43:51 UTC, and succeeded.
+- Step times: CDK CLI 2 s, runner and heap 42 s, Gradle build 61 s, synth 7 s, diff 90 s, deploy 255 s.
+- The runner had 4 CPUs and about 16 GB. The Gradle daemon heap was 2 GiB, and 7.6 GB was free after the build.
+- Diff: 3 stacks unchanged, `scan` and `app` changed. Deploy: about 10 s each for cicd, ops and data, about 80 s each for app and scan.
+- The scanner's `live` alias points at version 5: 91,059,895 bytes, identical to the local reproducible 9b zip. SnapStart is On.
+
+Both scans were queued at 20:10:29 UTC with the runbook scripts.
+
+| | Positive | Negative control |
+|---|---|---|
+| Scan | `94dc9fd7-5930-4634-a8e2-1d31600887f9` | `d890f066-84b2-460f-a0f6-3f70b015c631` |
+| Final status | `COMPLETED` | `FAILED`, `ACCESS_DENIED` |
+| Findings | 4: HIGH 2, MEDIUM 2 | 0 |
+| Coverage gaps | 0 | 0 |
+| Coverage notes | 4 (the 3 fixed ones and `promo-credits-not-checked`) | none |
+| `checkRegistryVersion` | 2 | 2 |
+| Started → finished (scan item) | 20:10:33.1 → 20:11:19.7 (46.6 s) | 20:10:34.1 → 20:10:35.6 (1.5 s) |
+| Lambda duration / billed | 47 215 ms / 47 389 ms | 1 800 ms / 1 960 ms |
+| SnapStart restore | 704 ms | 561 ms |
+| Max memory | 465 MB of 1024 MB | 206 MB |
+
+**Compared with 9a (2026-11-23)** on the same account, which has no running resources:
+
+| | 9a | 9b |
+|---|---|---|
+| Scan duration | 12.2 s | 47.2 s (3.9×) |
+| Restore | 480 ms | 704 ms |
+| Max memory | 277 MB | 465 MB |
+| Snapshot init at publish | 0.8 to 1.0 s | 2.8 to 3.1 s |
+
+- **Why the scan takes longer.** Regional collectors went from 1 to 15 across 17 regions, and global collectors from 2 to 8: about 263 reads. `AwsAccountReader` runs at most 8 at once (`MAX_PARALLEL`). At roughly 1.4 s per read, that is about 33 rounds, close to the 47 s measured.
+  - **Correction (2026-12-02, prompt 10a):** this line used to say each read opens a new client. It does not. `SessionClients` builds one client per service and region on first use and sends every call through one HTTP client per scan, and `SessionClientsTest` now pins that. Each service and region is a different endpoint, though, so most of the ~263 reads still do their own TLS handshake. Where the time actually goes is now logged per scan (the `timings:` line, DECISIONS #62).
+  - This is well within the 600 s timeout and the scan budget.
+  - If scans of accounts with real resources get slow, the lever is `MAX_PARALLEL`, not memory. Memory peaked at 465 of 1024 MB. That is a later change, not done here.
+- **Which findings.** The scan stores counts only until prompt 12, so I read the same data with a read-only session in the test-student account:
+  - `root-mfa` HIGH: MFA 0 and root keys 0, so HIGH, not CRITICAL (DECISIONS #51).
+  - `cloudtrail-off` HIGH: 0 trails.
+  - `budget-missing` MEDIUM: 0 budgets.
+  - `billing-alarm-missing` MEDIUM: 0 `EstimatedCharges` alarms in us-east-1.
+  - The account has 0 IAM users and no running resources, so no other check can fire. The counts match exactly.
+- **Why the promo-credits note.** `GetAccountPlanState` returns `ResourceNotFoundException` ("Missing data for account") for this Organizations member account. The collector records plan NONE, so `credits-runway` does not run and the note is attached (DECISIONS #56).
+- **CloudTrail, `AssumeRole` by the scanner:**
+  - test-student: one event, 20:10:34, `burncheck-dev-test-student`, 900 s, OK.
+  - dev: that same OK, plus 20:10:35 `AccessDenied` with no request parameters. That matches the 9a finding that a denied cross-account call is logged only in the caller's account.
+- **Log check.** All 40 lines from the last hour: 0 account ids (either account), 0 twelve-digit numbers, 0 ARNs outside the platform's `INIT_START`/`RESTORE_START` lines, and 0 matches for the ExternalId (checked against `.local` without printing it).
+  - Our lines: `scan 94dc9fd7…: COMPLETED: findings=4 bySeverity={HIGH=2, MEDIUM=2} gaps=0 notes=4` and `scan d890f066…: FAILED (ACCESS_DENIED): findings=0 bySeverity={} gaps=0 notes=0`.
+  - **No SLF4J notice**, which confirms the PR #12 fix on a deployed Lambda.
+- `show-test-scan.sh` did not print `coverageNotes`; it does now.
+
 ### Deploy dev run 46280683265 (e2a100c, 2026-11-29): cancelled at the 30-minute job limit
 
 - **Where it stopped.** The build and tests passed in 2m21s. Then `cdk diff` printed nothing for 27.5 minutes until the job was cancelled, and Deploy was skipped. Java and Node processes were still running at cleanup, so the CDK app (synth) hung before any AWS call. In the last good run (Nov 23), synth took about 18 s.
@@ -275,6 +326,59 @@ Record the results here in the next code PR.
   - Runner CPU, memory and disk, plus the Gradle daemon's real heap, are printed first. CI pins the daemon heap at 2 GiB: the runner has 2 CPUs and about 8 GB.
   - Each step has its own timeout, and synth runs verbose, without `-q` on the Gradle call.
   - The regular CI job runs the same CLI synth on every code PR.
+
+## Prompt 10a: pricing and runway
+
+- **Price List probe (2026-12-02).** Attribute names and values were read from the live Price List (`aws pricing get-products`, ap-south-1 endpoint, our dev account; public data). 80 products were saved, trimmed, as test fixtures in `services/scanner/src/test/resources/pricing/`.
+  - Usage types carry an irregular region prefix: `APS3-` in Mumbai, `EU-` in Ireland, none in N. Virginia. `TS-` (trust store) and `Outposts-` look like prefixes but are not, and `PriceCatalogTest` pins all four cases.
+  - One EC2 page is 100 products, about 900 KB, in 0.56 s. The job streams page by page and reads 4 regions at a time.
+- **Tests.** Scanner 180 (was 115 at 9b), common 61, store 12, infra 69. Web: 164 unit tests and 21 Playwright flows. Screens checked in dark and light at 1280 and 1440 (Home, finding detail, History).
+- **Scanner zip.** 91,394,829 bytes, up 0.3 MB for the `pricing` SDK module (the pricing job runs from the same package).
+
+### Re-measuring on dev (after the 10a merge and a Deploy dev run)
+
+1. Check the deploy: `burncheck-dev-pricing` exists, with its `live` alias, the `burncheck-dev-pricing-weekly` schedule (Mon 02:00 UTC) and the `burncheck-dev-pricing-job-failed` alarm. The scanner has `REFERENCE_TABLE` and `dynamodb:Query` on `burncheck-dev-reference`.
+2. Fill the price table once by hand. Then confirm there are items for every region and that the largest item is far under 400 KB:
+   ```bash
+   aws lambda invoke --profile burncheck-dev --region ap-south-1 \
+     --function-name burncheck-dev-pricing:live --cli-read-timeout 900 /dev/stdout
+   aws logs tail /aws/lambda/burncheck-dev-pricing --profile burncheck-dev --region ap-south-1 --since 20m
+   ```
+   Expect one `pricing: regions=… written=… notOffered=… failed=[]` line, and the run time from the REPORT line.
+3. Run the 9a runbook scan (steps 1 to 4) **twice**: one on a cold instance, then one within 10 minutes on the warm one. For each, record the `timings:` line, the Lambda duration and `burnCents=… runwayDays=…`. Compare with 9b's 47.2 s.
+4. Negative control and the log grep as in 9a (steps 4 to 6). The new lines carry phase names, milliseconds and service names only.
+
+Record the results here in the 10b PR.
+
+## Carried to prompts 12 and 14 (wide cost ranges)
+
+- **Say which finding makes the burn range wide, then let the user narrow it.** Some ranges are wide because the read-only role cannot see a size (DECISIONS #65).
+  - Example: a SageMaker endpoint is $43.80 to $591.74 a month per instance (ml.t2.medium to ml.g4dn.xlarge in ap-south-1). An OpenSearch domain is $38.69 to $236.52.
+  - One such finding can decide the high-end burn, and the runway projects from that high end (#66). A student then sees a short runway without knowing why.
+- **Prompt 12 (the worker writes results).** When one finding's range width (max − min) is more than half of the total burn's range width, store its finding id on the scan summary, and send it as `Report.burnRangeDrivenBy` (contract change first). Compute it in `ScanEvaluation` from integer cents, next to the burn.
+- **Prompt 14 (real API in the web app).**
+  - Under the burn tile and the runway caption, show: "Most of this range is one SageMaker endpoint whose size we can't see", linking to that finding.
+  - On the finding, offer "Set the real instance type". The user picks from the price keys we have for that service and region (a select list, not free text). The estimate becomes exact and is labelled "size you entered".
+- **Rules for the user-entered size.**
+  - It is the user's claim, not AWS data. It is stored per finding (the finding id is stable across scans, ADR 0004) and checked against the price table keys with Zod and Bean Validation.
+  - It is ownership-checked like any finding write (404 if not owned), and it never changes severity or Fixed status (only re-check does).
+  - It is dropped if a later scan shows the resource changed. If the role ever gains a permission that reveals the size (for example `sagemaker:DescribeEndpointConfig`), the scan's own value wins. Adding that permission needs the owner's approval (CLAUDE.md rule 1).
+
+## Carried to prompt 15 (security pass)
+
+- **Clean up the CDK assets bucket with `cdk gc`, not a lifecycle expiry.** Every deploy uploads new Lambda zips (the scanner zip alone is 91 MB) to `cdk-hnb659fds-assets-<account>-ap-south-1`, and nothing removes old ones. On 2026-12-02 it held 42 objects, 249 MB: about $0.01 a month, but it only grows.
+  - A blind S3 lifecycle rule ("expire after N days") also deletes the assets that deployed stacks still point at. A CloudFormation rollback, or a redeploy of an unchanged stack, then fails because its zip is gone.
+  - `cdk gc` deletes only assets that no deployed stack template references. It tags unreferenced assets as isolated first, and deletes them only after a buffer. Our dev bootstrap is version 33, and `cdk gc` needs 21 or later.
+  - Its `--rollback-buffer-days` defaults to **0**, which would delete the previous version's assets at once and break a rollback. Always pass a buffer:
+    ```bash
+    cd infra
+    cdk gc aws://<account>/ap-south-1 --unstable=gc --type all \
+      --rollback-buffer-days 30 --created-buffer-days 7 --action print   # dry run first
+    cdk gc aws://<account>/ap-south-1 --unstable=gc --type all \
+      --rollback-buffer-days 30 --created-buffer-days 7                  # then for real
+    ```
+  - The deploy role cannot do this (it can only assume the bootstrap roles), so run it by hand with an admin profile. Or decide in prompt 15 whether a scheduled job is worth a dedicated role.
+  - Check on CLI 2.1148: whether `--unstable=gc` is still required, and that `--action print` lists only assets no stack in `cdk list` uses.
 
 ## Carried to prompt 16 (production)
 

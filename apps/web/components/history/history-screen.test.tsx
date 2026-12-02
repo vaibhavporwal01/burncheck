@@ -10,7 +10,9 @@ vi.mock("next/navigation", () => navigationMock());
 describe("History", () => {
   it("shows burn now, peak, $ saved and score", async () => {
     renderWithProviders(<HistoryScreen />);
-    expect(await screen.findByRole("region", { name: "Burn now" })).toHaveTextContent("$148/mo");
+    expect(await screen.findByRole("region", { name: "Burn now" })).toHaveTextContent(
+      /\$148– to \$153\/mo/,
+    );
     expect(screen.getByRole("region", { name: "Saved" })).toHaveTextContent("$51/mo");
     expect(screen.getByRole("region", { name: "Score" })).toHaveTextContent("41/100");
     expect(screen.getByRole("region", { name: "Score" })).toHaveTextContent("was 78");

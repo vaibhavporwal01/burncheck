@@ -14,6 +14,11 @@ public interface AccountReader extends AutoCloseable {
    */
   Inventory read(Instant deadline);
 
+  /** Where the last {@link #read} spent its time; {@link ReadTimings#NONE} before any read. */
+  default ReadTimings timings() {
+    return ReadTimings.NONE;
+  }
+
   @Override
   void close();
 }

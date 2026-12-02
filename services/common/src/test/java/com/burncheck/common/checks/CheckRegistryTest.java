@@ -93,6 +93,6 @@ class CheckRegistryTest {
           CheckRegistry.byId(note.checkId()).map(CheckDefinition::active).orElse(false),
           note.id() + " points at " + note.checkId());
     }
-    assertEquals(4, CheckRegistry.NOT_CHECKED.size());
+    assertEquals(5, CheckRegistry.NOT_CHECKED.size());
   }
 }

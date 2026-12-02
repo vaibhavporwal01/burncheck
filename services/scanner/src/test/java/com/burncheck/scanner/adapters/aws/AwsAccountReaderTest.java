@@ -194,6 +194,58 @@ class AwsAccountReaderTest {
   }
 
   @Test
+  void timingsSumCallTimePerServiceAcrossRegions() {
+    TickingClock ticking = new TickingClock(clock.instant(), Duration.ofMillis(5));
+    AwsAccountReader reader =
+        new AwsAccountReader(
+            clients,
+            "111122223333",
+            List.of(collector(GLOBAL_KIND, region -> List.of("g"))),
+            List.of(collector(REGIONAL_KIND, region -> List.of("r"))),
+            ticking);
+    assertEquals(com.burncheck.scanner.application.port.ReadTimings.NONE, reader.timings());
+
+    reader.read(deadline.plus(Duration.ofDays(1)));
+
+    var timings = reader.timings();
+    assertEquals(Set.of("iam", "ec2"), timings.byService().keySet());
+    // Tasks share the clock across threads, so only lower bounds are exact: each task's two reads
+    // are at least one tick apart, and ec2 ran in 3 regions.
+    assertTrue(timings.byService().get("iam").compareTo(Duration.ofMillis(5)) >= 0);
+    assertTrue(timings.byService().get("ec2").compareTo(Duration.ofMillis(15)) >= 0);
+    // The region list is read before any task starts.
+    assertEquals(Duration.ofMillis(5), timings.regions());
+  }
+
+  /** Every read of the clock moves it forward by one tick. */
+  private static final class TickingClock extends Clock {
+    private final java.util.concurrent.atomic.AtomicLong ticks =
+        new java.util.concurrent.atomic.AtomicLong();
+    private final Instant start;
+    private final Duration tick;
+
+    TickingClock(Instant start, Duration tick) {
+      this.start = start;
+      this.tick = tick;
+    }
+
+    @Override
+    public Instant instant() {
+      return start.plus(tick.multipliedBy(ticks.getAndIncrement()));
+    }
+
+    @Override
+    public java.time.ZoneId getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(java.time.ZoneId zone) {
+      return this;
+    }
+  }
+
+  @Test
   void closingTheReaderClosesItsClients() {
     reader(List.of(), List.of()).close();
     assertTrue(clients.closed);

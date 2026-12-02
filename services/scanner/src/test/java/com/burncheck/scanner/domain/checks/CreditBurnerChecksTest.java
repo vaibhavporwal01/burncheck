@@ -215,7 +215,8 @@ class CreditBurnerChecksTest {
   }
 
   private static RdsInstance rds(String arn, String status) {
-    return new RdsInstance(R, arn, UntrustedText.of("db"), "postgres", "db.t3.micro", status);
+    return new RdsInstance(
+        R, arn, UntrustedText.of("db"), "postgres", "db.t3.micro", status, false, 20, "gp3");
   }
 
   private static ElastiCacheCluster cache(String arn, String status) {

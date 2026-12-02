@@ -149,5 +149,46 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
     - Diff and deploy read the synthesized assembly, so the CDK app runs once and diff shows exactly what deploy applies. Before, each `cdk` command re-ran the app through Gradle.
     - The app's Gradle call no longer uses `-q`, so synth logs show Gradle's tasks. A hang now fails in its own step with a log, instead of silently using the whole job (NOTES, run 46280683265).
     - `scripts/ci/gradle-setup.sh` prints the runner's CPU, memory and disk. It pins the Gradle daemon heap for CI (`-Xmx2g`, metaspace 768 MiB, heap dump on OOM) in the Gradle user home, then prints the heap the daemon actually got.
-    - The runner has 2 CPUs and about 8 GB (CI run 46299906533), so 2 GiB is deliberate. The Kotlin daemon inherits the Gradle heap, and test JVMs, the CDK app's JVM and jsii's Node share the rest. A bigger heap could push the runner into swap, which would look like a silent hang.
+    - Runner size varies: CI run 46299906533 got 2 CPUs and about 8 GB, Deploy dev run 46301779732 got 4 CPUs and about 16 GB. 2 GiB is sized for the small one. The Kotlin daemon inherits the Gradle heap, and test JVMs, the CDK app's JVM and jsii's Node share the rest. A bigger heap could push the runner into swap, which would look like a silent hang.
     - The regular CI job runs the same CLI synth with a placeholder account (`000000000000`) and no AWS credentials. A synth that breaks or hangs on a GitHub runner then shows up on the PR, not at deploy time.
+
+## 2026-12-02: prompt 10a (pricing and runway)
+
+62. **Scan clients were already reused; what was added is proof and a timing log.**
+    - `SessionClients` has built one SDK client per service and region per scan, sharing one HTTP client, since 9a. The 9b NOTES line saying "each read opens a new client" was wrong and is corrected.
+    - `SessionClientsTest` pins it: same instance for the same service and region, one build under 32 parallel first calls, every request through the one HTTP client, which is closed once.
+    - Every scan logs one `timings:` line: lease, link, kill switch, assume, read, price, checks and finish in ms, the region-list time, and the three services with the most summed call time. Service names and numbers only (CLAUDE.md rule 4).
+    - SDK clients stay per scan because the credentials are per scan. A client shared across scans would carry one student's session into the next scan's objects.
+63. **The price table is one DynamoDB item per region and service on `reference`.**
+    - Keys are `pk = PRICES#<region>` and `sk = <service>`, with `prices: {key → nano-USD per unit}`, `fetchedAt` and `format` (1). A scan reads its regions with one `Query` each, never a `Scan`, and the largest item (EC2, about 800 types) stays far under 400 KB.
+    - Prices are integer nano-USD, because the Price List gives up to 10 decimals. A month is 730 hours (AWS's convention), and amounts round to cents once, half up (`UnitPrice`).
+    - The scanner caches the table for 1 hour per Lambda instance and reads it lazily, never at SnapStart init. If it cannot read the table, the scan still finishes, unpriced, with the `price-unavailable` note.
+64. **The weekly pricing job (`burncheck-dev-pricing`) reads the Price List in our account only.**
+    - It runs every Monday at 02:00 UTC from EventBridge Scheduler, on the SnapStart alias, from the scanner package. The rules live with the estimates that read them.
+    - 23 queries per region (`PriceCatalog`) cover every commercial region the SDK knows. Usage types are matched without their irregular region prefix, every rule checks the unit, and two products for one key keep the higher price.
+    - A service is written only when all of its queries succeeded, so a failed read keeps last week's item. Any failure fails the invocation after the rest are written, and the `pricing-job-failed` alarm fires.
+    - Its role has `pricing:GetProducts` on `*` (the action has no resource-level permissions) and `dynamodb:PutItem` on `reference`. No STS, no student access, and `ScanStackTest` pins it.
+65. **What each credit burner costs, and the ranges' bounds** (`Estimates`). These are assumptions about a student account, and changing one changes what students see.
+    - Exact: EC2 (Linux on-demand by type), EBS volume (size × type price), RDS (instance by engine and Single/Multi-AZ, plus allocated storage for gp2/gp3/io1/io2/standard), ElastiCache (nodes × node price), SageMaker notebook, idle public IPv4, log groups (stored GiB × standard storage).
+    - NAT gateway: hours, plus 0 to 100 GB processed.
+    - ALB, NLB, GWLB: hours, plus 0 to 1 capacity unit all month. Classic: hours, plus 0 to 100 GB.
+    - Snapshots: 0 to full size, because snapshots are incremental.
+    - EKS: $0.10 to $0.60 an hour (standard to extended support; `ListClusters` cannot see the version).
+    - SageMaker endpoint: count × ml.t2.medium to ml.g4dn.xlarge (the config is not readable).
+    - OpenSearch domain: 1 × t3.small.search to 3 × r6g.large.search (domains are only listed).
+    - OpenSearch Serverless: 0.5 + 0.5 to 1 + 1 OCU per collection, which over-counts collections that share an encryption key.
+    - Not priced: Aurora storage (billed by use), RDS engines other than MySQL, PostgreSQL, MariaDB and Aurora, EBS provisioned IOPS and throughput, NAT and load balancer data beyond the bounds above.
+66. **The point value is the low end, the runway uses the high end, and a range is always shown (owner's rule).**
+    - `estimatedMonthlyCents`, `burnMonthlyCents` and every other point value are the low end, as the contract and mocks already had it.
+    - The runway projects from the high end of the burn, so the run-out date is the worst case and students are warned early. `Runway.burnBasis` is `exact` or `rangeHigh`, with `dailyBurnRange` beside it.
+    - Wherever a cost or total is a range, the API sends the range and the UI shows both ends (`MoneyRange`), never the low end alone. The runway is labelled "Based on the high end of your burn" on Home, History and the sidebar card, so the numbers on screen reconcile.
+    - The contract gained optional ranges beside every scan-derived monthly cost: history points, teardown items, burn by service, inventory and ungrouped totals, projects, re-check savings, fixed events and the saved total.
+67. **`credits-runway` flags by projected run-out, at 14 and 7 days or fewer.**
+    - The scan runs every check with prices, adds up the burn, projects the runway (`Runway.project`, services/common), and only then runs `credits-runway` (`ScanEvaluation`).
+    - HIGH when the plan has expired or runs out in 7 days or fewer, MEDIUM in 14 or fewer. "Runs out" is the earlier of the plan's end date and its credits used up at the high-end burn.
+    - The contract's "under 14 / under 7" now reads "14 / 7 or fewer", matching SPEC's "amber at 14 days, red at 7" and the 9b check.
+    - `CheckRegistry.VERSION` is 3, and the title is "Free plan runs out soon".
+    - The scan item stores `burnLowCents`, `burnHighCents`, `burnBasis`, `runwayOn` and `runwayDaysLeft`. Paid-plan accounts get a burn and no run-out date (their credits are not readable, #56).
+    - New conditional coverage note `price-unavailable` (on `credits-runway`): added when a credit-burner finding has no price, so the burn and runway leave it out.
+68. **FX is prompt 10b, and `GET /fx/usd-inr` is wired in prompt 11.** The API has no routes and no Firebase or App Check auth until prompt 11, and the contract marks the route as authenticated. 10b builds the daily job, the cached rate with its last-good fallback and the read use case, and prompt 11 adds the controller behind auth with every other route.
+

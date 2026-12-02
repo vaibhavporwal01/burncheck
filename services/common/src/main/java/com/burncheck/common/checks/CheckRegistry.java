@@ -21,7 +21,7 @@ public final class CheckRegistry {
    * 1: prompt 9a (root-mfa, cloudtrail-off, ec2-running). 2: prompt 9b (root-mfa severity per
    * DECISIONS #51, 22 more checks, planned new-region-resources).
    */
-  public static final int VERSION = 2;
+  public static final int VERSION = 3;
 
   /** Student-role actions the scan engine itself uses, outside any check. */
   public static final Set<String> ENGINE_ACTIONS = Set.of("ec2:DescribeRegions");
@@ -200,7 +200,7 @@ public final class CheckRegistry {
   public static final CheckDefinition CREDITS_RUNWAY =
       new CheckDefinition(
           "credits-runway",
-          "Free plan ends soon",
+          "Free plan runs out soon",
           CheckCategory.BILLING_SETUP,
           Severity.MEDIUM,
           Set.of(Severity.MEDIUM, Severity.HIGH),
@@ -208,7 +208,8 @@ public final class CheckRegistry {
           Set.of("freetier:GetAccountPlanState"),
           new FixSteps(
               List.of(
-                  "Your AWS Free plan ends on <expires-at>, or earlier if its credits run out.",
+                  "At your current burn, your AWS Free plan runs out on <projected-run-out-on>: it ends on <expires-at>, or earlier when its credits are used up.",
+                  "Stop or delete the biggest costs on this report first; every one you remove pushes that date back.",
                   "When it ends, AWS closes the account unless you upgrade to a paid plan, and resources are deleted after the grace period.",
                   "Back up anything you need, delete what you no longer use, and decide before that date whether to upgrade (Billing and Cost Management › Free Tier)."),
               List.of()),
@@ -516,12 +517,23 @@ public final class CheckRegistry {
           "Promotional credits on paid-plan accounts are not read from AWS.");
 
   /** Every coverage note, in the order scan results list them. */
+  /**
+   * Added only when a resource that costs money has no list price yet (a new instance type or
+   * region, or the weekly price table not yet filled), so the burn and the runway leave it out.
+   */
+  public static final CoverageNote PRICE_UNAVAILABLE =
+      new CoverageNote(
+          "price-unavailable",
+          CREDITS_RUNWAY.id(),
+          "Some resources have no list price yet, so their cost is not in the monthly burn or the runway.");
+
   public static final List<CoverageNote> NOT_CHECKED =
       List.of(
           S3_ACL_NOT_CHECKED,
           ELASTICACHE_SERVERLESS_NOT_CHECKED,
           EKS_OPENSEARCH_COUNT_ONLY,
-          PROMO_CREDITS_NOT_CHECKED);
+          PROMO_CREDITS_NOT_CHECKED,
+          PRICE_UNAVAILABLE);
 
   private static final Map<String, CheckDefinition> BY_ID =
       ALL.stream().collect(Collectors.toUnmodifiableMap(CheckDefinition::id, Function.identity()));

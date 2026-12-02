@@ -14,7 +14,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { ConsolePath } from "@/components/bc/console-path";
-import { Money } from "@/components/bc/money";
+import { MoneyRange } from "@/components/bc/money-range";
+import { costRange, isRange, type CentsRange } from "@/lib/cost";
 import { SeverityBadge } from "@/components/bc/severity-badge";
 import { ErrorState, Loading, Skeleton } from "@/components/bc/states";
 import { Button } from "@/components/ui/button";
@@ -43,11 +44,23 @@ const HOURS_PER_MONTH = 730;
 
 // -------------------------------------------------------------------- pieces
 
-function CostCard({ f, burn }: { f: Finding; burn: number | undefined }) {
+function CostCard({
+  f,
+  burn,
+  burnRange,
+}: {
+  f: Finding;
+  burn: number | undefined;
+  burnRange?: CentsRange;
+}) {
   const now = useNow();
   // Burned so far = monthly cost prorated by hours since first seen (integer cents).
   const hours = Math.max(0, Math.floor((now - new Date(f.firstSeenAt).getTime()) / 3_600_000));
-  const burned = Math.round((f.estimatedMonthlyCents * hours) / HOURS_PER_MONTH);
+  const cost = costRange(f);
+  const burned = {
+    minCents: Math.round((cost.minCents * hours) / HOURS_PER_MONTH),
+    maxCents: Math.round((cost.maxCents * hours) / HOURS_PER_MONTH),
+  };
   const share = burn && burn > 0 ? Math.round((f.estimatedMonthlyCents * 100) / burn) : 0;
 
   return (
@@ -57,22 +70,17 @@ function CostCard({ f, burn }: { f: Finding; burn: number | undefined }) {
           label: "Costs you",
           value: (
             <>
-              <Money cents={f.estimatedMonthlyCents} />
+              <MoneyRange cents={f.estimatedMonthlyCents} range={f.estimatedMonthlyRange} />
               <span className="pb-1 num text-mono-m text-tertiary">/mo</span>
             </>
           ),
-          hint: f.estimatedMonthlyRange ? (
-            <>
-              Between <Money cents={f.estimatedMonthlyRange.minCents} /> and{" "}
-              <Money cents={f.estimatedMonthlyRange.maxCents} /> depending on usage
-            </>
-          ) : (
-            "Estimated from public on-demand prices"
-          ),
+          hint: isRange(f.estimatedMonthlyRange)
+            ? "A range: it depends on usage or a size the scan cannot see"
+            : "Estimated from public on-demand prices",
         },
         {
           label: "Burned so far",
-          value: <Money cents={burned} balance />,
+          value: <MoneyRange cents={burned.minCents} range={burned} balance />,
           hint: `since ${shortDate(f.firstSeenAt)}`,
         },
         {
@@ -86,7 +94,7 @@ function CostCard({ f, burn }: { f: Finding; burn: number | undefined }) {
           hint:
             burn !== undefined ? (
               <>
-                of <Money cents={burn} perMonth />
+                of <MoneyRange cents={burn} range={burnRange} perMonth />
               </>
             ) : (
               "of your monthly burn"
@@ -224,7 +232,8 @@ function StatusBanner({ f }: { f: Finding }) {
         {f.estimatedMonthlyCents > 0 ? (
           <>
             {" "}
-            You save <Money cents={f.estimatedMonthlyCents} perMonth />.
+            You save{" "}
+            <MoneyRange cents={f.estimatedMonthlyCents} range={f.estimatedMonthlyRange} perMonth />.
           </>
         ) : null}
       </div>
@@ -310,7 +319,11 @@ function Related({ f }: { f: Finding }) {
                   {r.resource?.awsResourceId}
                 </span>
               </span>
-              <Money cents={r.estimatedMonthlyCents} className="text-mono-s text-primary" />
+              <MoneyRange
+                cents={r.estimatedMonthlyCents}
+                range={r.estimatedMonthlyRange}
+                className="text-mono-s text-primary"
+              />
               <ChevronRight aria-hidden size={14} strokeWidth={1.75} className="text-tertiary" />
             </Link>
           </li>
@@ -395,7 +408,11 @@ export function FindingDetail() {
         </header>
 
         <StatusBanner f={f} />
-        <CostCard f={f} burn={report.data?.burnMonthlyCents} />
+        <CostCard
+          f={f}
+          burn={report.data?.burnMonthlyCents}
+          burnRange={report.data?.burnMonthlyRange}
+        />
 
         <section aria-labelledby="why-heading" className="flex flex-col gap-3">
           <h2 id="why-heading" className="text-heading-s text-primary">

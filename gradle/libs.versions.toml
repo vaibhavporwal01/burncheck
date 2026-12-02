@@ -52,6 +52,7 @@ aws-sdk-opensearch = { module = "software.amazon.awssdk:opensearch" }
 aws-sdk-opensearchserverless = { module = "software.amazon.awssdk:opensearchserverless" }
 aws-sdk-elasticache = { module = "software.amazon.awssdk:elasticache" }
 aws-sdk-cloudwatchlogs = { module = "software.amazon.awssdk:cloudwatchlogs" }
+aws-sdk-pricing = { module = "software.amazon.awssdk:pricing" }
 aws-sdk-url-connection-client = { module = "software.amazon.awssdk:url-connection-client" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }

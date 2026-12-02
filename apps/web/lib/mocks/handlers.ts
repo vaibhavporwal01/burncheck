@@ -1,5 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 import type { Schemas } from "@/lib/api/client";
+import { costRange, sumRanges } from "@/lib/cost";
+import { rangeField, totalOf } from "./ranges";
 import { answerFor, MOCK_CHAT_DELAY_MS } from "@/lib/chat/mock";
 import {
   buildReport,
@@ -156,8 +158,17 @@ export const handlers = [
           severity: f.severity,
           fixedAt: f.fixedAt,
           savedMonthlyCents: f.estimatedMonthlyCents,
+          ...rangeField("savedMonthlyRange", costRange(f)),
         });
         h.savedTotalCents += f.estimatedMonthlyCents;
+        const saved = sumRanges([
+          h.savedTotalRange ?? {
+            minCents: h.savedTotalCents - f.estimatedMonthlyCents,
+            maxCents: h.savedTotalCents - f.estimatedMonthlyCents,
+          },
+          costRange(f),
+        ]);
+        Object.assign(h, rangeField("savedTotalRange", saved));
       }
     }
     return HttpResponse.json(h);
@@ -270,7 +281,8 @@ export const handlers = [
     return HttpResponse.json({
       ...paginate(items, url),
       totalCount: items.length,
-      totalMonthlyCents: items.reduce((t, r) => t + r.estimatedMonthlyCents, 0),
+      totalMonthlyCents: totalOf(items).minCents,
+      ...rangeField("totalMonthlyRange", totalOf(items)),
     });
   }),
 
@@ -279,16 +291,21 @@ export const handlers = [
     const live = new Set(db.resources.map((r) => r.id));
     const items = PROJECTS.map((p) => {
       const ids = p.resourceIds.filter((i) => live.has(i));
-      const cents = db.resources
-        .filter((r) => ids.includes(r.id))
-        .reduce((t, r) => t + r.estimatedMonthlyCents, 0);
-      return { ...p, resourceIds: ids, resourceCount: ids.length, estimatedMonthlyCents: cents };
+      const total = totalOf(db.resources.filter((r) => ids.includes(r.id)));
+      return {
+        ...p,
+        resourceIds: ids,
+        resourceCount: ids.length,
+        estimatedMonthlyCents: total.minCents,
+        ...rangeField("estimatedMonthlyRange", total),
+      };
     });
     const ungrouped = db.resources.filter((r) => !r.projectId);
     return HttpResponse.json({
       items,
       ungroupedResourceCount: ungrouped.length,
-      ungroupedMonthlyCents: ungrouped.reduce((t, r) => t + r.estimatedMonthlyCents, 0),
+      ungroupedMonthlyCents: totalOf(ungrouped).minCents,
+      ...rangeField("ungroupedMonthlyRange", totalOf(ungrouped)),
     });
   }),
 

@@ -14,6 +14,9 @@ import software.amazon.awscdk.assertions.Template;
 
 class ScanStackTest {
 
+  private static final String SCANNER_ROLE = "ScannerRole";
+  private static final String PRICING_ROLE = "PricingRole";
+
   private static final String STUDENT_ROLES = "arn:aws:iam::*:role/BurnCheckReadOnly-*";
 
   private final Template template = TestApp.template(TestApp.stacks().scan());
@@ -64,14 +67,16 @@ class ScanStackTest {
   }
 
   /**
-   * The scanner's whole DynamoDB access: GetItem on links and UpdateItem on scans, each on the
-   * exact table, no index, no other table and no other action (docs/adr/0004, DECISIONS #37).
+   * The scanner's whole DynamoDB access: GetItem on links, UpdateItem on scans and Query on the
+   * price table, each on the exact table, no index, no other table and no other action
+   * (docs/adr/0004, DECISIONS #37).
    */
   @Test
-  void scannerDynamoDbAccessIsGetItemOnLinksAndUpdateItemOnScansOnly() throws Exception {
+  void scannerDynamoDbAccessIsGetItemOnLinksUpdateItemOnScansAndQueryOnReferenceOnly()
+      throws Exception {
     ObjectMapper json = new ObjectMapper();
     Map<String, String> grants = new java.util.TreeMap<>();
-    for (Map<String, Object> statement : allowStatements()) {
+    for (Map<String, Object> statement : allowStatements(SCANNER_ROLE)) {
       List<String> dynamo =
           actions(statement).stream().filter(a -> a.startsWith("dynamodb:")).toList();
       if (dynamo.isEmpty()) {
@@ -82,7 +87,12 @@ class ScanStackTest {
       dynamo.forEach(action -> assertTrue(grants.put(action, resource) == null, action));
     }
 
-    assertEquals(java.util.Set.of("dynamodb:GetItem", "dynamodb:UpdateItem"), grants.keySet());
+    assertEquals(
+        java.util.Set.of("dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:Query"),
+        grants.keySet());
+    assertEquals(
+        "\"arn:aws:dynamodb:ap-south-1:" + TestApp.ACCOUNT + ":table/burncheck-dev-reference\"",
+        grants.get("dynamodb:Query"));
     assertEquals(
         "\"arn:aws:dynamodb:ap-south-1:" + TestApp.ACCOUNT + ":table/burncheck-dev-links\"",
         grants.get("dynamodb:GetItem"));
@@ -119,6 +129,7 @@ class ScanStackTest {
             "KILL_SWITCH_PARAMETER",
             "LINKS_TABLE",
             "SCANS_TABLE",
+            "REFERENCE_TABLE",
             "LEASE_SECONDS",
             "SCAN_BUDGET_SECONDS"),
         env.keySet(),
@@ -233,6 +244,86 @@ class ScanStackTest {
             Match.anyValue()));
   }
 
+  @Test
+  void pricingRoleReadsPublicPricesAndWritesOnlyThePriceTable() throws Exception {
+    ObjectMapper json = new ObjectMapper();
+    Map<String, String> grants = new java.util.TreeMap<>();
+    for (Map<String, Object> statement : allowStatements(PRICING_ROLE)) {
+      for (String action : actions(statement)) {
+        if (!action.startsWith("logs:")) {
+          assertTrue(
+              grants.put(action, json.writeValueAsString(statement.get("Resource"))) == null,
+              action);
+        }
+      }
+    }
+
+    assertEquals(java.util.Set.of("pricing:GetProducts", "dynamodb:PutItem"), grants.keySet());
+    assertEquals("\"*\"", grants.get("pricing:GetProducts"));
+    assertEquals(
+        "\"arn:aws:dynamodb:ap-south-1:" + TestApp.ACCOUNT + ":table/burncheck-dev-reference\"",
+        grants.get("dynamodb:PutItem"));
+  }
+
+  @Test
+  void onlyTheScannerRoleMayAssumeRoles() {
+    assertTrue(
+        allowStatements(PRICING_ROLE).stream()
+            .flatMap(s -> actions(s).stream())
+            .noneMatch(a -> a.startsWith("sts:")));
+    template.hasResourceProperties(
+        "AWS::Lambda::Function",
+        Map.of(
+            "FunctionName",
+            "burncheck-dev-pricing",
+            "Handler",
+            "com.burncheck.scanner.entry.PricingJobHandler::handleRequest"));
+  }
+
+  @Test
+  void pricingRunsWeeklyOnTheSnapStartAliasAndAlertsOnFailure() throws Exception {
+    template.hasResourceProperties(
+        "AWS::Scheduler::Schedule",
+        Map.of(
+            "Name", "burncheck-dev-pricing-weekly",
+            "ScheduleExpression", "cron(0 2 ? * MON *)",
+            "ScheduleExpressionTimezone", "Etc/UTC"));
+    String schedule =
+        new ObjectMapper().writeValueAsString(template.findResources("AWS::Scheduler::Schedule"));
+    String pricingAlias =
+        template.findResources("AWS::Lambda::Alias").keySet().stream()
+            .filter(id -> id.startsWith("Pricing"))
+            .findFirst()
+            .orElseThrow();
+    assertTrue(schedule.contains(pricingAlias), "the schedule must invoke the live alias");
+
+    template.hasResourceProperties(
+        "AWS::CloudWatch::Alarm",
+        Map.of(
+            "AlarmName", "burncheck-dev-pricing-job-failed",
+            "MetricName", "Errors",
+            "Threshold", 0));
+  }
+
+  @Test
+  void pricingEnvironmentHoldsNamesOnly() {
+    Map<String, Object> pricing =
+        template.findResources("AWS::Lambda::Function").values().stream()
+            .map(ScanStackTest::properties)
+            .filter(p -> "burncheck-dev-pricing".equals(p.get("FunctionName")))
+            .findFirst()
+            .orElseThrow();
+    @SuppressWarnings("unchecked")
+    Map<String, Object> env =
+        (Map<String, Object>) ((Map<String, Object>) pricing.get("Environment")).get("Variables");
+    assertEquals(
+        Map.of(
+            "STAGE", "dev",
+            "REFERENCE_TABLE", "burncheck-dev-reference",
+            "PRICING_REGION", "ap-south-1"),
+        env);
+  }
+
   private Map<String, Object> scannerFunction() {
     return template.findResources("AWS::Lambda::Function").values().stream()
         .map(ScanStackTest::properties)
@@ -242,10 +333,20 @@ class ScanStackTest {
   }
 
   /** Every Allow statement of every inline policy in the stack. */
-  @SuppressWarnings("unchecked")
   private List<Map<String, Object>> allowStatements() {
+    return allowStatements("");
+  }
+
+  /** Allow statements of the policies attached to roles whose logical id starts with a prefix. */
+  @SuppressWarnings("unchecked")
+  private List<Map<String, Object>> allowStatements(String rolePrefix) {
     List<Map<String, Object>> statements = new ArrayList<>();
     for (Map<String, Object> policy : template.findResources("AWS::IAM::Policy").values()) {
+      List<Map<String, Object>> roles =
+          (List<Map<String, Object>>) properties(policy).getOrDefault("Roles", List.of());
+      if (roles.stream().noneMatch(r -> String.valueOf(r.get("Ref")).startsWith(rolePrefix))) {
+        continue;
+      }
       Map<String, Object> document = (Map<String, Object>) properties(policy).get("PolicyDocument");
       for (Map<String, Object> statement : (List<Map<String, Object>>) document.get("Statement")) {
         if ("Allow".equals(statement.get("Effect"))) {

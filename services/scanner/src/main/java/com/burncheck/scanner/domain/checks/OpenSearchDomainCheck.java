@@ -6,6 +6,8 @@ import com.burncheck.scanner.domain.Finding;
 import com.burncheck.scanner.domain.inventory.Inventory;
 import com.burncheck.scanner.domain.inventory.Kinds;
 import com.burncheck.scanner.domain.inventory.OpenSearchDomain;
+import com.burncheck.scanner.domain.pricing.Estimates;
+import com.burncheck.scanner.domain.pricing.PriceTable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,9 +25,15 @@ public final class OpenSearchDomainCheck implements Check {
 
   @Override
   public List<Finding> evaluate(Inventory inventory) {
+    return evaluate(inventory, PriceTable.EMPTY);
+  }
+
+  @Override
+  public List<Finding> evaluate(Inventory inventory, PriceTable prices) {
     return inventory.all(Kinds.OPENSEARCH_DOMAINS).stream()
         .filter(domain -> true)
-        .map(domain -> finding(inventory, domain))
+        .map(domain ->
+            finding(inventory, domain).withMonthlyCost(Estimates.openSearchDomain(prices, domain)))
         .toList();
   }
 

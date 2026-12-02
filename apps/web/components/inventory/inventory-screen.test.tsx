@@ -69,7 +69,7 @@ describe("Inventory: Group by project", () => {
     renderWithProviders(<InventoryScreen />);
     const eks = await screen.findByRole("rowgroup", { name: "EKS workshop lab" });
     await waitFor(() => expect(within(eks).getAllByRole("row")).toHaveLength(5)); // header + 4
-    expect(within(eks).getByText("$140/mo")).toBeInTheDocument();
+    expect(eks).toHaveTextContent(/\$140– to \$14[45]\/mo/);
     expect(within(eks).getByText(/same CloudFormation stack/)).toBeInTheDocument();
     expect(screen.getByRole("rowgroup", { name: "Resume website" })).toHaveTextContent("$0");
     expect(screen.getByRole("rowgroup", { name: "Not in a project" })).toBeInTheDocument();

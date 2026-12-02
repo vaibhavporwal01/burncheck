@@ -7,6 +7,8 @@ import com.burncheck.scanner.domain.Finding;
 import com.burncheck.scanner.domain.inventory.Inventory;
 import com.burncheck.scanner.domain.inventory.Kinds;
 import com.burncheck.scanner.domain.inventory.LogGroup;
+import com.burncheck.scanner.domain.pricing.Estimates;
+import com.burncheck.scanner.domain.pricing.PriceTable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,11 +30,20 @@ public final class LogGroupNoExpiryCheck implements Check {
 
   @Override
   public List<Finding> evaluate(Inventory inventory) {
+    return evaluate(inventory, PriceTable.EMPTY);
+  }
+
+  @Override
+  public List<Finding> evaluate(Inventory inventory, PriceTable prices) {
     Map<String, List<LogGroup>> byRegion =
         inventory.all(Kinds.LOG_GROUPS).stream()
             .filter(g -> g.retentionDays().isEmpty())
             .collect(Collectors.groupingBy(LogGroup::region, TreeMap::new, Collectors.toList()));
-    return byRegion.entrySet().stream().map(e -> finding(e.getKey(), e.getValue())).toList();
+    return byRegion.entrySet().stream()
+        .map(e ->
+            finding(e.getKey(), e.getValue())
+                .withMonthlyCost(Estimates.logGroups(prices, e.getKey(), e.getValue())))
+        .toList();
   }
 
   private Finding finding(String region, List<LogGroup> groups) {

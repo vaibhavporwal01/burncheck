@@ -27,6 +27,7 @@ dependencies {
   implementation(libs.aws.sdk.opensearchserverless)
   implementation(libs.aws.sdk.elasticache)
   implementation(libs.aws.sdk.cloudwatchlogs)
+  implementation(libs.aws.sdk.pricing)
   implementation(libs.aws.sdk.url.connection.client)
   // The SDK logs through slf4j-api and the package has no binding; nop drops SDK logging (our own
   // lines go to stdout) and silences the "Failed to load class StaticLoggerBinder" notice at init.

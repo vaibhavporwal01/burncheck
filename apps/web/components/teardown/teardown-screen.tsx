@@ -4,7 +4,8 @@ import { ArrowUpRight, BadgeCheck, Check, ListChecks, RefreshCw } from "lucide-r
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { EmptyState } from "@/components/bc/empty-state";
-import { Money } from "@/components/bc/money";
+import { MoneyRange } from "@/components/bc/money-range";
+import { costRange, sumRanges } from "@/lib/cost";
 import { PageHeader } from "@/components/bc/page-header";
 import { ErrorState, Loading, Skeleton } from "@/components/bc/states";
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,11 @@ function ItemRow({
         {gone || item.estimatedMonthlyCents === 0 ? (
           <span className="num text-mono-m text-tertiary">—</span>
         ) : (
-          <Money cents={item.estimatedMonthlyCents} className="text-mono-m text-primary" />
+          <MoneyRange
+            cents={item.estimatedMonthlyCents}
+            range={item.estimatedMonthlyRange}
+            className="text-mono-m text-primary"
+          />
         )}
       </span>
       <span className="flex w-[260px] shrink-0 justify-end gap-2">
@@ -188,7 +193,8 @@ export function TeardownScreen() {
 
   const gone = t.items.filter((i) => i.state === "gone").length;
   const running = t.items.filter((i) => i.state !== "gone");
-  const burning = running.reduce((sum, i) => sum + i.estimatedMonthlyCents, 0);
+  const burningRange = sumRanges(running.map(costRange));
+  const burning = burningRange.minCents;
   const regions = [...new Set(running.map((i) => i.region ?? "global"))];
   const currentIndex = t.items.findIndex((i) => i.state !== "gone");
   const regionsScanned = report.data?.regionsScanned ?? 17;
@@ -238,7 +244,11 @@ export function TeardownScreen() {
         >
           <h2 className="text-overline text-tertiary uppercase">Still burning</h2>
           <span className="flex items-end gap-1.5 num text-mono-l">
-            <Money cents={burning} className={burning > 0 ? "text-ember-text" : "text-mint-text"} />
+            <MoneyRange
+              cents={burning}
+              range={burningRange}
+              className={burningRange.maxCents > 0 ? "text-ember-text" : "text-mint-text"}
+            />
             <span className="pb-1 text-mono-m text-tertiary">/mo</span>
           </span>
           <p className="text-body-s text-secondary">

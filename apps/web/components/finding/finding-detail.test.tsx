@@ -21,7 +21,9 @@ describe("Finding detail", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "NAT gateway running in us-east-1" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Costs you" })).toHaveTextContent("$33/mo");
+    expect(screen.getByRole("region", { name: "Costs you" })).toHaveTextContent(
+      /\$33– to \$37\/mo/,
+    );
     expect(screen.getByText("Review before running")).toBeInTheDocument();
     expect(screen.getByText(/aws ec2 delete-nat-gateway/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Copy command/ })).toBeInTheDocument();
