@@ -13,6 +13,7 @@ import com.burncheck.scanner.application.port.AssumeRoleDeniedException;
 import com.burncheck.scanner.application.port.KillSwitch;
 import com.burncheck.scanner.application.port.Lease;
 import com.burncheck.scanner.application.port.LinkReader;
+import com.burncheck.scanner.application.port.ReadTimings;
 import com.burncheck.scanner.application.port.RetryableScanException;
 import com.burncheck.scanner.application.port.RoleAssumer;
 import com.burncheck.scanner.domain.CoverageGap;
@@ -49,6 +50,7 @@ class RunScanTest {
           "uid123", "0193a1b2-7c4d-7e8f-9a0b-1c2d3e4f5a6b", "0193a1b2-7c4d-7e8f-9a0b-aaaaaaaaaaaa");
   private static final Duration LEASE = Duration.ofMinutes(11);
   private static final Duration BUDGET = Duration.ofMinutes(8);
+  private static final Duration READ_TOOK = Duration.ofSeconds(2);
 
   private static final Instant START = Instant.parse("2026-11-23T10:00:00Z");
 
@@ -89,6 +91,32 @@ class RunScanTest {
     // No plan was read, so the promo-credits note applies too.
     assertEquals(CheckRegistry.NOT_CHECKED, row.outcome.notes());
     assertTrue(logLines.stream().anyMatch(l -> l.endsWith("gaps=0 notes=4")));
+  }
+
+  @Test
+  void logsOneTimingsLineWithPhasesAndTheSlowestServices() {
+    leases.queue(REQUEST);
+    runScan().run(REQUEST);
+
+    List<String> timings = logLines.stream().filter(l -> l.contains("timings:")).toList();
+    assertEquals(
+        List.of(
+            REQUEST.scanId()
+                + " timings: total=2000ms lease=0ms link=0ms killSwitch=0ms assume=0ms read=2000ms"
+                + " checks=0ms finish=0ms regions=300ms slowest=ec2:1500ms,iam:200ms"),
+        timings);
+  }
+
+  @Test
+  void aBlockedScanStillLogsItsTimings() {
+    leases.queue(REQUEST);
+    killSwitchOff = false;
+    runScan().run(REQUEST);
+
+    assertTrue(
+        logLines.stream()
+            .anyMatch(l ->
+                l.endsWith("timings: total=0ms lease=0ms link=0ms killSwitch=0ms finish=0ms")));
   }
 
   @Test
@@ -277,7 +305,15 @@ class RunScanTest {
             @Override
             public Inventory read(Instant deadline) {
               calls.add("read");
+              clock.advance(READ_TOOK);
               return inventory;
+            }
+
+            @Override
+            public ReadTimings timings() {
+              return new ReadTimings(
+                  Duration.ofMillis(300),
+                  java.util.Map.of("ec2", Duration.ofMillis(1500), "iam", Duration.ofMillis(200)));
             }
 
             @Override

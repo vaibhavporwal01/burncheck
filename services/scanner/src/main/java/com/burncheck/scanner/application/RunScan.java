@@ -5,6 +5,7 @@ import com.burncheck.scanner.application.port.AssumeRoleDeniedException;
 import com.burncheck.scanner.application.port.KillSwitch;
 import com.burncheck.scanner.application.port.Lease;
 import com.burncheck.scanner.application.port.LinkReader;
+import com.burncheck.scanner.application.port.ReadTimings;
 import com.burncheck.scanner.application.port.RetryableScanException;
 import com.burncheck.scanner.application.port.RoleAssumer;
 import com.burncheck.scanner.application.port.ScanLease;
@@ -21,7 +22,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -103,15 +106,17 @@ public final class RunScan {
 
   public Disposition run(ScanRequest request) {
     Instant now = clock.instant();
+    Timings timings = new Timings(now);
     Optional<Lease> acquired =
         leases.acquire(request, attemptIds.get(), now, now.plus(leaseDuration));
     if (acquired.isEmpty()) {
       log.info(request.scanId(), "not acquired: running elsewhere, finished, or unknown");
       return Disposition.ACK;
     }
+    timings.lap("lease");
     Lease lease = acquired.get();
     try {
-      return scan(request, lease, now);
+      return scan(request, lease, now, timings);
     } catch (RetryableScanException e) {
       log.info(request.scanId(), "temporary failure, releasing for retry: " + e.getMessage());
       release(lease);
@@ -126,41 +131,57 @@ public final class RunScan {
     }
   }
 
-  private Disposition scan(ScanRequest request, Lease lease, Instant startedAt) {
+  private Disposition scan(ScanRequest request, Lease lease, Instant startedAt, Timings timings) {
     ScanTarget target;
     try {
       Optional<ScanTarget> found = links.find(request.uid(), request.linkId());
+      timings.lap("link");
       if (found.isEmpty()) {
-        return finish(lease, ScanOutcome.failed(ScanStatus.FAILED, LINK_NOT_FOUND, now()));
+        return finish(lease, ScanOutcome.failed(ScanStatus.FAILED, LINK_NOT_FOUND, now()), timings);
       }
       target = found.get();
     } catch (InvalidLinkException e) {
       log.info(request.scanId(), "invalid link: " + e.getMessage());
-      return finish(lease, ScanOutcome.failed(ScanStatus.FAILED, INVALID_LINK, now()));
+      return finish(lease, ScanOutcome.failed(ScanStatus.FAILED, INVALID_LINK, now()), timings);
     }
 
-    if (!killSwitch.scanningAllowed()) {
-      return finish(lease, ScanOutcome.failed(ScanStatus.BLOCKED, KILL_SWITCH, now()));
+    boolean allowed = killSwitch.scanningAllowed();
+    timings.lap("killSwitch");
+    if (!allowed) {
+      return finish(lease, ScanOutcome.failed(ScanStatus.BLOCKED, KILL_SWITCH, now()), timings);
     }
 
-    Inventory inventory;
-    try (AccountReader account = roles.assume(target)) {
-      inventory = account.read(startedAt.plus(scanBudget));
+    AccountReader session;
+    try {
+      session = roles.assume(target);
     } catch (AssumeRoleDeniedException e) {
-      return finish(lease, ScanOutcome.failed(ScanStatus.FAILED, ACCESS_DENIED, now()));
+      timings.lap("assume");
+      return finish(lease, ScanOutcome.failed(ScanStatus.FAILED, ACCESS_DENIED, now()), timings);
     }
+    timings.lap("assume");
+    Inventory inventory;
+    try (AccountReader account = session) {
+      inventory = account.read(startedAt.plus(scanBudget));
+      timings.read(account.timings());
+    }
+    timings.lap("read");
 
     List<Finding> findings = new ArrayList<>();
     for (Check check : checks) {
       findings.addAll(check.evaluate(inventory));
     }
+    timings.lap("checks");
     return finish(
         lease,
-        ScanOutcome.finished(findings, inventory.gaps(), CoverageNotes.forScan(inventory), now()));
+        ScanOutcome.finished(findings, inventory.gaps(), CoverageNotes.forScan(inventory), now()),
+        timings);
   }
 
-  private Disposition finish(Lease lease, ScanOutcome outcome) {
-    if (leases.finish(lease, outcome)) {
+  private Disposition finish(Lease lease, ScanOutcome outcome, Timings timings) {
+    boolean finished = leases.finish(lease, outcome);
+    timings.lap("finish");
+    log.info(lease.scanId(), timings.line());
+    if (finished) {
       log.info(
           lease.scanId(),
           outcome.status()
@@ -192,5 +213,47 @@ public final class RunScan {
 
   private Instant now() {
     return clock.instant();
+  }
+
+  /**
+   * Phase durations for one scan, logged as one line: phase names, milliseconds and service names
+   * only (CLAUDE.md security rule 4).
+   */
+  private final class Timings {
+    private final Instant started;
+    private final Map<String, Duration> phases = new LinkedHashMap<>();
+    private Instant mark;
+    private ReadTimings read = ReadTimings.NONE;
+
+    Timings(Instant started) {
+      this.started = started;
+      this.mark = started;
+    }
+
+    void lap(String phase) {
+      Instant at = now();
+      phases.put(phase, Duration.between(mark, at));
+      mark = at;
+    }
+
+    void read(ReadTimings timings) {
+      this.read = timings;
+    }
+
+    String line() {
+      StringBuilder line =
+          new StringBuilder("timings: total=")
+              .append(Duration.between(started, mark).toMillis())
+              .append("ms");
+      phases.forEach((phase, took) ->
+          line.append(' ').append(phase).append('=').append(took.toMillis()).append("ms"));
+      if (!read.byService().isEmpty()) {
+        line.append(" regions=")
+            .append(read.regions().toMillis())
+            .append("ms slowest=")
+            .append(read.slowest(3));
+      }
+      return line.toString();
+    }
   }
 }

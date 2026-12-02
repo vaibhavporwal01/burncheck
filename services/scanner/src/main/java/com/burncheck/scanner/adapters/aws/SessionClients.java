@@ -34,9 +34,10 @@ import software.amazon.awssdk.services.s3control.S3ControlClient;
 import software.amazon.awssdk.services.sagemaker.SageMakerClient;
 
 /**
- * Real clients for one session. They share one HTTP client and use the adaptive retry mode:
- * exponential backoff on throttling plus client-side rate limiting, so one busy account backs off
- * instead of failing (SPEC "Engine behaviour").
+ * Real clients for one session: one per service and region, built on first use and reused for every
+ * later call in the scan. They share one HTTP client and use the adaptive retry mode: exponential
+ * backoff on throttling plus client-side rate limiting, so one busy account backs off instead of
+ * failing (SPEC "Engine behaviour").
  */
 public final class SessionClients implements AwsClients {
 
@@ -51,16 +52,24 @@ public final class SessionClients implements AwsClients {
 
   private final StaticCredentialsProvider credentials;
   private final String accountId;
-  private final SdkHttpClient http =
-      UrlConnectionHttpClient.builder()
-          .connectionTimeout(Duration.ofSeconds(5))
-          .socketTimeout(Duration.ofSeconds(30))
-          .build();
+  private final SdkHttpClient http;
   private final Map<String, SdkClient> clients = new ConcurrentHashMap<>();
 
   public SessionClients(AwsSessionCredentials session, String accountId) {
+    this(
+        session,
+        accountId,
+        UrlConnectionHttpClient.builder()
+            .connectionTimeout(Duration.ofSeconds(5))
+            .socketTimeout(Duration.ofSeconds(30))
+            .build());
+  }
+
+  /** Tests pass their own HTTP client to see every request and the close. */
+  SessionClients(AwsSessionCredentials session, String accountId, SdkHttpClient http) {
     this.credentials = StaticCredentialsProvider.create(session);
     this.accountId = Objects.requireNonNull(accountId);
+    this.http = Objects.requireNonNull(http);
   }
 
   @Override

@@ -2,6 +2,7 @@ package com.burncheck.scanner.adapters.aws;
 
 import com.burncheck.scanner.adapters.collectors.Collector;
 import com.burncheck.scanner.application.port.AccountReader;
+import com.burncheck.scanner.application.port.ReadTimings;
 import com.burncheck.scanner.application.port.RetryableScanException;
 import com.burncheck.scanner.domain.CoverageGap;
 import com.burncheck.scanner.domain.inventory.Inventory;
@@ -10,7 +11,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,6 +48,7 @@ public final class AwsAccountReader implements AccountReader {
   private final List<Collector<?>> global;
   private final List<Collector<?>> regional;
   private final Clock clock;
+  private volatile ReadTimings timings = ReadTimings.NONE;
 
   public AwsAccountReader(
       AwsClients clients,
@@ -61,7 +65,10 @@ public final class AwsAccountReader implements AccountReader {
 
   @Override
   public Inventory read(Instant deadline) {
+    Instant regionsStarted = clock.instant();
     List<String> regions = enabledRegions();
+    Duration regionsTook = Duration.between(regionsStarted, clock.instant());
+    Map<String, Duration> byService = new ConcurrentHashMap<>();
     Inventory.Builder inventory = Inventory.builder(accountId, regions, clock.instant());
 
     List<Task<?>> tasks = new ArrayList<>();
@@ -75,7 +82,7 @@ public final class AwsAccountReader implements AccountReader {
     try {
       List<Future<List<?>>> futures = new ArrayList<>();
       for (Task<?> task : tasks) {
-        futures.add(executor.submit(() -> task.run(clients, permits, deadline, clock)));
+        futures.add(executor.submit(() -> task.run(clients, permits, deadline, clock, byService)));
       }
       for (int i = 0; i < tasks.size(); i++) {
         collectResult(tasks.get(i), futures.get(i), deadline, inventory);
@@ -84,6 +91,7 @@ public final class AwsAccountReader implements AccountReader {
       // Do not wait for timed-out calls; their results are discarded.
       executor.shutdownNow();
     }
+    timings = new ReadTimings(regionsTook, byService);
     return inventory.build();
   }
 
@@ -128,6 +136,11 @@ public final class AwsAccountReader implements AccountReader {
   }
 
   @Override
+  public ReadTimings timings() {
+    return timings;
+  }
+
+  @Override
   public void close() {
     clients.close();
   }
@@ -135,14 +148,27 @@ public final class AwsAccountReader implements AccountReader {
   /** One collector in one region. */
   private record Task<T>(Collector<T> collector, String region, String gapRegion) {
 
-    List<?> run(AwsClients clients, Semaphore permits, Instant deadline, Clock clock)
+    List<?> run(
+        AwsClients clients,
+        Semaphore permits,
+        Instant deadline,
+        Clock clock,
+        Map<String, Duration> byService)
         throws InterruptedException {
       permits.acquire();
       try {
-        if (!clock.instant().isBefore(deadline)) {
+        Instant started = clock.instant();
+        if (!started.isBefore(deadline)) {
           throw new DeadlinePassed();
         }
-        return collector.collect(clients, region);
+        try {
+          return collector.collect(clients, region);
+        } finally {
+          byService.merge(
+              collector.kind().service(),
+              Duration.between(started, clock.instant()),
+              Duration::plus);
+        }
       } finally {
         permits.release();
       }
