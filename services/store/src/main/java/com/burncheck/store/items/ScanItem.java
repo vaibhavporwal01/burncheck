@@ -33,6 +33,11 @@ public class ScanItem {
   private List<String> coverageGaps;
   private List<String> coverageNotes;
   private Long expiresAt;
+  private Long burnLowCents;
+  private Long burnHighCents;
+  private String burnBasis;
+  private String runwayOn;
+  private Long runwayDaysLeft;
 
   @DynamoDbPartitionKey
   public String getUid() {
@@ -172,5 +177,50 @@ public class ScanItem {
 
   public void setExpiresAt(Long expiresAt) {
     this.expiresAt = expiresAt;
+  }
+
+  /** Total estimated burn, low end, USD cents per month. */
+  public Long getBurnLowCents() {
+    return burnLowCents;
+  }
+
+  public void setBurnLowCents(Long burnLowCents) {
+    this.burnLowCents = burnLowCents;
+  }
+
+  /** Total estimated burn, high end; equal to the low end when every cost is known. */
+  public Long getBurnHighCents() {
+    return burnHighCents;
+  }
+
+  public void setBurnHighCents(Long burnHighCents) {
+    this.burnHighCents = burnHighCents;
+  }
+
+  /** {@code EXACT} or {@code RANGE_HIGH}: which burn the runway uses. */
+  public String getBurnBasis() {
+    return burnBasis;
+  }
+
+  public void setBurnBasis(String burnBasis) {
+    this.burnBasis = burnBasis;
+  }
+
+  /** Projected run-out date ({@code yyyy-MM-dd}), absent when nothing runs out. */
+  public String getRunwayOn() {
+    return runwayOn;
+  }
+
+  public void setRunwayOn(String runwayOn) {
+    this.runwayOn = runwayOn;
+  }
+
+  /** Whole days to the run-out date. */
+  public Long getRunwayDaysLeft() {
+    return runwayDaysLeft;
+  }
+
+  public void setRunwayDaysLeft(Long runwayDaysLeft) {
+    this.runwayDaysLeft = runwayDaysLeft;
   }
 }
