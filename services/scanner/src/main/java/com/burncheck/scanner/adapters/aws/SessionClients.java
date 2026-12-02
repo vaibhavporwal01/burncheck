@@ -65,6 +65,18 @@ public final class SessionClients implements AwsClients {
             .build());
   }
 
+  /** Well-formed dummy credentials for priming; valid nowhere. */
+  static final AwsSessionCredentials PRIMING_CREDENTIALS =
+      AwsSessionCredentials.create("ASIAPRIMING000000000", "priming-not-a-secret", "priming");
+
+  /**
+   * Clients for SnapStart priming only: fixed dummy credentials and the in-memory {@link
+   * PrimingHttpClient}, so priming can never reach a real account or the network.
+   */
+  public static SessionClients forPriming(PrimingHttpClient http) {
+    return new SessionClients(PRIMING_CREDENTIALS, "000000000000", http);
+  }
+
   /** Tests pass their own HTTP client to see every request and the close. */
   SessionClients(AwsSessionCredentials session, String accountId, SdkHttpClient http) {
     this.credentials = StaticCredentialsProvider.create(session);

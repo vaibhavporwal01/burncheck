@@ -33,6 +33,8 @@ public final class ScanQueueHandler implements RequestHandler<SQSEvent, SQSBatch
   /** Used by Lambda: builds everything from the environment once, at init (SnapStart). */
   public ScanQueueHandler() {
     this(ScannerWiring.fromEnvironment());
+    // Warm the SDK code paths before the snapshot, against an in-memory client (ScanPriming).
+    ScanPriming.prime();
   }
 
   ScanQueueHandler(RunScan runScan) {
