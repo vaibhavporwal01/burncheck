@@ -508,6 +508,7 @@ paths:
                     items: { $ref: "#/components/schemas/Project" }
                   ungroupedResourceCount: { type: integer, minimum: 0 }
                   ungroupedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+                  ungroupedMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         default: { $ref: "#/components/responses/Problem" }
@@ -1382,6 +1383,9 @@ components:
             properties:
               service: { type: string, maxLength: 32 }
               monthlyCents: { $ref: "#/components/schemas/Cents" }
+              monthlyRange:
+                $ref: "#/components/schemas/CentsRange"
+                description: Present when that service's cost is a range.
         coverageGaps:
           type: array
           items: { $ref: "#/components/schemas/CoverageGap" }
@@ -1516,6 +1520,7 @@ components:
         savedMonthlyCents:
           $ref: "#/components/schemas/Cents"
           description: Added to "$ saved" when outcome is fixed, otherwise 0.
+        savedMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
     SnoozeRequest:
       type: object
       additionalProperties: false
@@ -1601,6 +1606,7 @@ components:
               items: { $ref: "#/components/schemas/Resource" }
             totalCount: { type: integer, minimum: 0, description: Matching resources across all pages. }
             totalMonthlyCents: { $ref: "#/components/schemas/Cents" }
+            totalMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
     Project:
       type: object
       additionalProperties: false
@@ -1620,6 +1626,7 @@ components:
             - { type: "null" }
         resourceCount: { type: integer, minimum: 0 }
         estimatedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        estimatedMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
         resourceIds:
           type: array
           items: { $ref: "#/components/schemas/Uuid" }
@@ -1691,6 +1698,7 @@ components:
           format: uuid
           description: Opens the finding detail (single fix path).
         estimatedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        estimatedMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
         state: { type: string, enum: [checking, still_running, gone] }
     Teardown:
       type: object
@@ -1762,6 +1770,7 @@ components:
         severity: { $ref: "#/components/schemas/Severity" }
         fixedAt: { $ref: "#/components/schemas/Timestamp" }
         savedMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        savedMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
     History:
       type: object
       additionalProperties: false
@@ -1778,6 +1787,9 @@ components:
         savedTotalCents:
           $ref: "#/components/schemas/Cents"
           description: Running "$ saved" counter (sum of monthly savings of verified fixes).
+        savedTotalRange:
+          $ref: "#/components/schemas/CentsRange"
+          description: Present when some verified saving was a range.
 
     # -------------------------------------------------------------- Settings
     Theme:

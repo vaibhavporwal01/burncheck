@@ -864,6 +864,8 @@ export interface components {
       burnByService?: {
         service: string;
         monthlyCents: components["schemas"]["Cents"];
+        /** @description Present when that service's cost is a range. */
+        monthlyRange?: components["schemas"]["CentsRange"];
       }[];
       coverageGaps: components["schemas"]["CoverageGap"][];
       /** @description Coverage notes that apply to this scan. */
@@ -942,6 +944,7 @@ export interface components {
       finding: components["schemas"]["Finding"];
       /** @description Added to "$ saved" when outcome is fixed, otherwise 0. */
       savedMonthlyCents: components["schemas"]["Cents"];
+      savedMonthlyRange?: components["schemas"]["CentsRange"];
     };
     SnoozeRequest: {
       reason: string;
@@ -988,6 +991,7 @@ export interface components {
       /** @description Matching resources across all pages. */
       totalCount: number;
       totalMonthlyCents: components["schemas"]["Cents"];
+      totalMonthlyRange?: components["schemas"]["CentsRange"];
     };
     Project: {
       id: components["schemas"]["Uuid"];
@@ -1004,6 +1008,7 @@ export interface components {
       createdAt: components["schemas"]["Timestamp"] | null;
       resourceCount: number;
       estimatedMonthlyCents: components["schemas"]["Cents"];
+      estimatedMonthlyRange?: components["schemas"]["CentsRange"];
       resourceIds: components["schemas"]["Uuid"][];
     };
     Runway: {
@@ -1050,6 +1055,7 @@ export interface components {
        */
       findingId: string | null;
       estimatedMonthlyCents: components["schemas"]["Cents"];
+      estimatedMonthlyRange?: components["schemas"]["CentsRange"];
       /** @enum {string} */
       state: "checking" | "still_running" | "gone";
     };
@@ -1101,6 +1107,7 @@ export interface components {
       severity: components["schemas"]["Severity"];
       fixedAt: components["schemas"]["Timestamp"];
       savedMonthlyCents: components["schemas"]["Cents"];
+      savedMonthlyRange?: components["schemas"]["CentsRange"];
     };
     History: {
       linkId: components["schemas"]["Uuid"];
@@ -1110,6 +1117,8 @@ export interface components {
       fixed: components["schemas"]["FixedEvent"][];
       /** @description Running "$ saved" counter (sum of monthly savings of verified fixes). */
       savedTotalCents: components["schemas"]["Cents"];
+      /** @description Present when some verified saving was a range. */
+      savedTotalRange?: components["schemas"]["CentsRange"];
     };
     /** @enum {string} */
     Theme: "dark" | "light" | "system";
@@ -1984,6 +1993,7 @@ export interface operations {
             items: components["schemas"]["Project"][];
             ungroupedResourceCount: number;
             ungroupedMonthlyCents: components["schemas"]["Cents"];
+            ungroupedMonthlyRange?: components["schemas"]["CentsRange"];
           };
         };
       };
