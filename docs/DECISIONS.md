@@ -220,4 +220,20 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
     - `.gitleaksignore` lists only the two findings already in public history (no values). CLAUDE.md rule 11: never commit account ids, ARNs with account ids, emails or secrets; use placeholders; never add to `.gitleaksignore`.
     - `docs/SECURITY.md` now describes controls in place and planned work per area, without step-by-step detail on open gaps, and points to private vulnerability reporting.
     - Web mock data no longer uses a real person's name or site, and commits use the GitHub noreply address.
+73. **Public git history stays as it is; no rewrite.** The owner decided on 2026-12-02 to keep three things in history:
+    - the owner's personal email as the author address of the 117 commits before 10b;
+    - the dev account id in one ARN in a web mock, added in `8b27c68` and removed in `e6bcf9b` (2026-11-13);
+    - the 4 Co-Authored-By trailers (`7a03ebc`, `8f416a8`, `1b03784`, `53816e9`).
+
+    Why:
+    - The repo was already public, so clones, forks and GitHub's cached `refs/pull/*` would keep the old history anyway.
+    - A rewrite would change every hash from 2026-11-13 on and break links to commits and PRs.
+    - None of the three is a credential.
+
+    New exposure is stopped instead:
+    - commits use the GitHub noreply address;
+    - CI scans every commit for secrets and real account ids (#72);
+    - `.gitleaksignore` keeps exactly the two known fingerprints.
+
+    This closes the prompt 16 history item.
 

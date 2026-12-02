@@ -381,7 +381,7 @@ Deploy dev run 46923133472 ran from `main` at `d80d6a7` (PR #15) and succeeded.
 
 ## Prompt 10b: FX, pricing throttling, priming and the public-repo cleanup
 
-- **Public-repo scan (2026-12-02).** Full history (117 commits, every added line and every message) and the current files:
+- **Public-repo scan (2026-12-02).** History is kept as it is (DECISIONS #73). Full history (117 commits, every added line and every message) and the current files:
   - **No secrets anywhere:** no keys, tokens, private keys, service-account JSON or ExternalId. Nothing from `.local/` or `learn/` was ever committed.
   - **History only:** one real account id (the dev account, inside an ARN in a web mock, added and removed on 2026-11-13), the owner's personal email as the author address of every commit, and 4 Co-Authored-By trailers. See "Carried to prompt 16".
   - **Current files:** none of these. Mock data no longer uses a real person's name or site. Commits from now on use the GitHub noreply address.
@@ -437,15 +437,15 @@ Record the results here in the next code PR.
 
 ## Carried to prompt 16 (production)
 
-- **What public history still holds (the owner decides; nothing is rewritten yet).** The repo is public, so all of this is already visible to anyone who cloned or browsed it.
+- **Closed 2026-12-02: public history is kept as it is (DECISIONS #73).** What it holds, for the record: The repo is public, so all of this is already visible to anyone who cloned or browsed it.
   - **The dev account id**, in one ARN in `apps/web/lib/mocks/handlers-connect.ts`: added in `8b27c68`, removed in `e6bcf9b`, both on 2026-11-13. `.gitleaksignore` lists the two findings by fingerprint so CI passes. An account id is not a credential, but it helps target phishing and enumeration.
   - **The owner's personal email** as the author address of all 117 commits before 10b. From 10b on, commits use the GitHub noreply address (repo-local git config).
   - **4 Co-Authored-By trailers** (`7a03ebc`, `8f416a8`, `1b03784`, `53816e9`). Attribution has been off since 2026-11-13 (`.claude/settings.json`).
-  - **What a rewrite takes:**
+  - **What a rewrite would have taken** (not done):
     - `git filter-repo` with `--mailmap` (old email to the noreply address), `--replace-text` (the account id to `<dev-account-id>`) and `--message-callback` (drop the trailers). Then `.gitleaksignore` goes away.
     - Every hash from 2026-11-13 on changes, so old links to commits and PR diffs break.
     - A one-off force push to `main` with branch protection relaxed; open branches rebuilt on the new history.
     - GitHub keeps the old commits reachable through `refs/pull/*` and caches. Removing them needs a GitHub Support request.
     - Forks and existing clones keep the old history, and nothing can remove it from those.
-  - **Keeping it:** costs nothing further. The CI scan stops any new exposure.
+  - **Kept:** costs nothing further. The CI scan stops any new exposure.
 - **Landing page check count.** `apps/web/app/page.tsx` says "26 checks … and strange-region activity". 25 run today; the 26th (never-used regions) ships in prompt 12 (DECISIONS #55). Before the landing page goes public in prompt 16, the copy must match the active check count.
