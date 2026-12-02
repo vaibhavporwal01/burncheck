@@ -350,6 +350,22 @@ Both scans were queued at 20:10:29 UTC with the runbook scripts.
 
 Record the results here in the 10b PR.
 
+## Carried to prompt 15 (security pass)
+
+- **Clean up the CDK assets bucket with `cdk gc`, not a lifecycle expiry.** Every deploy uploads new Lambda zips (the scanner zip alone is 91 MB) to `cdk-hnb659fds-assets-<account>-ap-south-1`, and nothing removes old ones. On 2026-12-02 it held 42 objects, 249 MB: about $0.01 a month, but it only grows.
+  - A blind S3 lifecycle rule ("expire after N days") also deletes the assets that deployed stacks still point at. A CloudFormation rollback, or a redeploy of an unchanged stack, then fails because its zip is gone.
+  - `cdk gc` deletes only assets that no deployed stack template references. It tags unreferenced assets as isolated first, and deletes them only after a buffer. Our dev bootstrap is version 33, and `cdk gc` needs 21 or later.
+  - Its `--rollback-buffer-days` defaults to **0**, which would delete the previous version's assets at once and break a rollback. Always pass a buffer:
+    ```bash
+    cd infra
+    cdk gc aws://<account>/ap-south-1 --unstable=gc --type all \
+      --rollback-buffer-days 30 --created-buffer-days 7 --action print   # dry run first
+    cdk gc aws://<account>/ap-south-1 --unstable=gc --type all \
+      --rollback-buffer-days 30 --created-buffer-days 7                  # then for real
+    ```
+  - The deploy role cannot do this (it can only assume the bootstrap roles), so run it by hand with an admin profile. Or decide in prompt 15 whether a scheduled job is worth a dedicated role.
+  - Check on CLI 2.1148: whether `--unstable=gc` is still required, and that `--action print` lists only assets no stack in `cdk list` uses.
+
 ## Carried to prompt 16 (production)
 
 - **Old Claude co-author trailers.** 4 commits on `main` from 2026-11-13 end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`: `7a03ebc`, `8f416a8`, `1b03784` and `53816e9`. Attribution has been off since later that day (`.claude/settings.json`).
