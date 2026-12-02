@@ -348,7 +348,62 @@ Both scans were queued at 20:10:29 UTC with the runbook scripts.
 3. Run the 9a runbook scan (steps 1 to 4) **twice**: one on a cold instance, then one within 10 minutes on the warm one. For each, record the `timings:` line, the Lambda duration and `burnCents=… runwayDays=…`. Compare with 9b's 47.2 s.
 4. Negative control and the log grep as in 9a (steps 4 to 6). The new lines carry phase names, milliseconds and service names only.
 
-Record the results here in the 10b PR.
+### Measured on dev (2026-12-02, 10a)
+
+Deploy dev run 46923133472 ran from `main` at `d80d6a7` (PR #15) and succeeded.
+- The `scan` and `app` stacks are `UPDATE_COMPLETE`; the other three are unchanged.
+- The scanner's `live` alias points at version 6, and `burncheck-dev-pricing` at version 1. Both are 91,394,829 bytes, identical to the local reproducible zip, with SnapStart on.
+- The weekly schedule targets `burncheck-dev-pricing:live`.
+
+**Pricing job, invoked by hand at 16:20 UTC:**
+- 3 min 41 s, 260 MB of 1024, restore 409 ms.
+- 36 regions: 330 items written and 20 services not offered.
+- **10 reads failed with Price List `ThrottlingException`**, despite adaptive retry with its default 3 attempts. Among them: `us-east-1|rds`, `ap-northeast-1|ec2`, `ap-northeast-1|rds`, `eu-west-1|vpc`, `us-east-2|ebs`.
+  - The job wrote the rest, then failed the invocation as designed, and `pricing-job-failed` went to ALARM. That proves the alerting path.
+  - Fixed in 10b (DECISIONS #70).
+- The largest item is RDS in us-west-2: about 100 KB and 2,016 keys, a quarter of DynamoDB's 400 KB limit.
+
+**Scans of the test-student account** (no running resources):
+
+| | 9b | 10a cold | 10a warm |
+|---|---|---|---|
+| Lambda duration | 47.2 s | 41.2 s | 18.5 s |
+| Region list | – | 6.5 s | 0.7 s |
+| Account read | – | 37.6 s | 18.3 s |
+| Price table read | – | 0.7 s | 0 s (cached) |
+| EC2 summed call time | – | 78.9 s | 52.2 s |
+| Max memory | 465 MB | 489 MB | 489 MB |
+
+- Both scans completed with 4 findings (2 HIGH, 2 MEDIUM), no gaps, 4 notes, registry version 3, burn $0 exact, and no runway date (paid plan).
+- **Cold vs warm.** The warm scan still builds new clients and a new HTTP client, so the halving is not connection reuse. A SnapStart-restored JVM runs the SDK's code paths cold the first time. SnapStart priming addresses this in 10b (DECISIONS #71).
+- **Negative control (wrong ExternalId):** `FAILED`, `ACCESS_DENIED`, 137 ms in total.
+- **Log check.** All 36 scanner and pricing lines from the hour: 0 account ids (either account), 0 twelve-digit numbers, 0 ARNs outside the platform's INIT/RESTORE lines, and 0 ExternalId matches.
+
+## Prompt 10b: FX, pricing throttling, priming and the public-repo cleanup
+
+- **Public-repo scan (2026-12-02).** Full history (117 commits, every added line and every message) and the current files:
+  - **No secrets anywhere:** no keys, tokens, private keys, service-account JSON or ExternalId. Nothing from `.local/` or `learn/` was ever committed.
+  - **History only:** one real account id (the dev account, inside an ARN in a web mock, added and removed on 2026-11-13), the owner's personal email as the author address of every commit, and 4 Co-Authored-By trailers. See "Carried to prompt 16".
+  - **Current files:** none of these. Mock data no longer uses a real person's name or site. Commits from now on use the GitHub noreply address.
+  - gitleaks now runs in CI over the full history (DECISIONS #72).
+- **Tests:** scanner 187, api 26, infra 71; web unchanged except the mock names.
+- **Priming cost:** 0.8 s in a cold test JVM. The init phase was 2.8 to 3.3 s before.
+
+### Re-measuring on dev (after the 10b merge and a Deploy dev run)
+
+1. Check the deploy: `burncheck-dev-fx` and its `fx-daily` schedule (16:30 UTC) and `fx-job-failed` alarm exist. Note the scanner's new init duration (priming runs inside it).
+2. Rerun the pricing job (as in 10a, step 2). Expect `failed=[]`, a `retried=` count, and items for `us-east-1|rds`, `ap-northeast-1|ec2` and `ap-northeast-1|rds`.
+3. Invoke the FX job once and read the item:
+   ```bash
+   aws lambda invoke --profile burncheck-dev --region ap-south-1 --function-name burncheck-dev-fx:live /dev/stdout
+   aws dynamodb get-item --profile burncheck-dev --region ap-south-1 --table-name burncheck-dev-reference \
+     --key '{"pk":{"S":"FX"},"sk":{"S":"USD-INR"}}' --consistent-read
+   ```
+   Expect `{"outcome":"FRESH"}`, and `lastAttemptOk` true with today's (or the last ECB) date.
+4. Scan twice (cold, then warm within 10 minutes). Compare with 41.2 s cold and 18.5 s warm. The goal is a cold scan close to the warm one.
+5. Run the negative control and the log grep as before.
+
+Record the results here in the next code PR.
 
 ## Carried to prompts 12 and 14 (wide cost ranges)
 
@@ -382,8 +437,15 @@ Record the results here in the 10b PR.
 
 ## Carried to prompt 16 (production)
 
-- **Old Claude co-author trailers.** 4 commits on `main` from 2026-11-13 end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`: `7a03ebc`, `8f416a8`, `1b03784` and `53816e9`. Attribution has been off since later that day (`.claude/settings.json`).
-  - Decide before making the repo public whether to keep them or rewrite `main`.
-  - A rewrite changes every commit hash after `7a03ebc`, breaks links to old commits and PRs, and needs a one-off force push to `main` with branch protection relaxed.
-  - Keeping them costs nothing.
+- **What public history still holds (the owner decides; nothing is rewritten yet).** The repo is public, so all of this is already visible to anyone who cloned or browsed it.
+  - **The dev account id**, in one ARN in `apps/web/lib/mocks/handlers-connect.ts`: added in `8b27c68`, removed in `e6bcf9b`, both on 2026-11-13. `.gitleaksignore` lists the two findings by fingerprint so CI passes. An account id is not a credential, but it helps target phishing and enumeration.
+  - **The owner's personal email** as the author address of all 117 commits before 10b. From 10b on, commits use the GitHub noreply address (repo-local git config).
+  - **4 Co-Authored-By trailers** (`7a03ebc`, `8f416a8`, `1b03784`, `53816e9`). Attribution has been off since 2026-11-13 (`.claude/settings.json`).
+  - **What a rewrite takes:**
+    - `git filter-repo` with `--mailmap` (old email to the noreply address), `--replace-text` (the account id to `<dev-account-id>`) and `--message-callback` (drop the trailers). Then `.gitleaksignore` goes away.
+    - Every hash from 2026-11-13 on changes, so old links to commits and PR diffs break.
+    - A one-off force push to `main` with branch protection relaxed; open branches rebuilt on the new history.
+    - GitHub keeps the old commits reachable through `refs/pull/*` and caches. Removing them needs a GitHub Support request.
+    - Forks and existing clones keep the old history, and nothing can remove it from those.
+  - **Keeping it:** costs nothing further. The CI scan stops any new exposure.
 - **Landing page check count.** `apps/web/app/page.tsx` says "26 checks … and strange-region activity". 25 run today; the 26th (never-used regions) ships in prompt 12 (DECISIONS #55). Before the landing page goes public in prompt 16, the copy must match the active check count.

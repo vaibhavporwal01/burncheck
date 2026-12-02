@@ -192,3 +192,32 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
     - New conditional coverage note `price-unavailable` (on `credits-runway`): added when a credit-burner finding has no price, so the burn and runway leave it out.
 68. **FX is prompt 10b, and `GET /fx/usd-inr` is wired in prompt 11.** The API has no routes and no Firebase or App Check auth until prompt 11, and the contract marks the route as authenticated. 10b builds the daily job, the cached rate with its last-good fallback and the read use case, and prompt 11 adds the controller behind auth with every other route.
 
+## 2026-12-02: prompt 10b (FX, throttling, priming, public repo)
+
+69. **The USD to INR rate is fetched daily by `burncheck-dev-fx` and cached with a last-good fallback.**
+    - The source is Frankfurter (ECB reference rates), `https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR`: free, no key, nothing about the user sent. The legacy `.app` domain now redirects, so the new one is used directly.
+    - Fetching: HTTPS only, no redirects, 5 s timeout, 4 KB body cap. The JSON must be exactly `base=USD` with one `INR` number. The rate must be between 1 and 1000, and the published date at most 7 days old (the ECB skips weekends and holidays).
+    - One `reference` item (`pk=FX`, `sk=USD-INR`) holds the rate as a decimal string, never a float, with its date and `fetchedAt`, plus `lastAttemptAt` and `lastAttemptOk`. A failed day updates only the attempt fields, so clients get the last good rate with `stale=true` (contract `FxRate`).
+    - `FxJobHandler` is plain Java in the api package (no Spring). It runs at 16:30 UTC and fails the invocation when the rate was not refreshed, so `fx-job-failed` fires.
+    - Its role has `GetItem`, `PutItem` and `UpdateItem` on `reference` only. `GetUsdInrRate` is ready, and the route is wired with auth in prompt 11 (#68).
+70. **The pricing job reads 2 regions at a time, retries up to 10 times, and runs one retry pass.**
+    - The first dev run lost 10 of 360 reads to Price List throttling at 4 regions in parallel with the default 3 attempts (NOTES, prompt 10a).
+    - Now: `PARALLEL_REGIONS` is 2, the pricing client uses adaptive retry with `maxAttempts` 10, and every pair that still fails gets one more try, one at a time, after the parallel pass. Only pairs that fail twice are reported, and the log line counts the retries.
+    - Expected run time stays well inside the 15-minute timeout (3 min 41 s at 4 regions).
+71. **The scanner primes the student-session code paths at init (SnapStart).**
+    - `ScanPriming` runs every collector once through `SessionClients.forPriming`: fixed dummy credentials (`ASIAPRIMING…`, valid nowhere) and `PrimingHttpClient`, an in-memory client that answers an empty 200.
+    - That warms client builders, endpoint rules, SigV4 signing and request marshalling before the snapshot.
+    - Rules:
+      - no real AWS call, no network (no socket, no DNS), no real credential (the environment's provider chain is never consulted), and no student account;
+      - nothing kept after priming, since every client is closed;
+      - SDK randomness uses `SecureRandom`, which Lambda reseeds on restore;
+      - every exception is swallowed, so priming can never fail init.
+    - `ScanPrimingTest` proves it: a recording `ProxySelector` (consulted before any JDK URL connection) sees nothing, and a control test shows it does see a real attempt. Every request is signed with the dummy key, and every scanned service was exercised.
+    - Own-account clients (DynamoDB, SSM, STS) are not primed; their first calls stay real and post-restore.
+72. **The repo is public, so CI scans every commit for secrets and real account ids.**
+    - The `secrets` job installs a pinned gitleaks release, checked against its published SHA-256 (no marketplace action), and scans the full history with redacted output on every push and PR, docs-only included.
+    - `.gitleaks.toml` adds two rules to the defaults: a 12-digit account id inside an ARN, and any standalone 12-digit number. Only documented placeholders and test fakes are allowlisted, and two default-rule false positives are matched narrowly by content.
+    - `.gitleaksignore` lists only the two findings already in public history (no values). CLAUDE.md rule 11: never commit account ids, ARNs with account ids, emails or secrets; use placeholders; never add to `.gitleaksignore`.
+    - `docs/SECURITY.md` now describes controls in place and planned work per area, without step-by-step detail on open gaps, and points to private vulnerability reporting.
+    - Web mock data no longer uses a real person's name or site, and commits use the GitHub noreply address.
+
