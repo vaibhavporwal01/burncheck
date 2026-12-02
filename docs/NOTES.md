@@ -298,7 +298,8 @@ Both scans were queued at 20:10:29 UTC with the runbook scripts.
 | Max memory | 277 MB | 465 MB |
 | Snapshot init at publish | 0.8 to 1.0 s | 2.8 to 3.1 s |
 
-- **Why the scan takes longer.** Regional collectors went from 1 to 15 across 17 regions, and global collectors from 2 to 8: about 263 reads. `AwsAccountReader` runs at most 8 at once (`MAX_PARALLEL`), and each read opens a new client and TLS connection per service and region. At roughly 1.4 s per read, that is about 33 rounds, close to the 47 s measured.
+- **Why the scan takes longer.** Regional collectors went from 1 to 15 across 17 regions, and global collectors from 2 to 8: about 263 reads. `AwsAccountReader` runs at most 8 at once (`MAX_PARALLEL`). At roughly 1.4 s per read, that is about 33 rounds, close to the 47 s measured.
+  - **Correction (2026-12-02, prompt 10a):** this line used to say each read opens a new client. It does not. `SessionClients` builds one client per service and region on first use and sends every call through one HTTP client per scan, and `SessionClientsTest` now pins that. Each service and region is a different endpoint, though, so most of the ~263 reads still do their own TLS handshake. Where the time actually goes is now logged per scan (the `timings:` line, DECISIONS #62).
   - This is well within the 600 s timeout and the scan budget.
   - If scans of accounts with real resources get slow, the lever is `MAX_PARALLEL`, not memory. Memory peaked at 465 of 1024 MB. That is a later change, not done here.
 - **Which findings.** The scan stores counts only until prompt 12, so I read the same data with a read-only session in the test-student account:
@@ -325,6 +326,29 @@ Both scans were queued at 20:10:29 UTC with the runbook scripts.
   - Runner CPU, memory and disk, plus the Gradle daemon's real heap, are printed first. CI pins the daemon heap at 2 GiB: the runner has 2 CPUs and about 8 GB.
   - Each step has its own timeout, and synth runs verbose, without `-q` on the Gradle call.
   - The regular CI job runs the same CLI synth on every code PR.
+
+## Prompt 10a: pricing and runway
+
+- **Price List probe (2026-12-02).** Attribute names and values were read from the live Price List (`aws pricing get-products`, ap-south-1 endpoint, our dev account; public data). 80 products were saved, trimmed, as test fixtures in `services/scanner/src/test/resources/pricing/`.
+  - Usage types carry an irregular region prefix: `APS3-` in Mumbai, `EU-` in Ireland, none in N. Virginia. `TS-` (trust store) and `Outposts-` look like prefixes but are not, and `PriceCatalogTest` pins all four cases.
+  - One EC2 page is 100 products, about 900 KB, in 0.56 s. The job streams page by page and reads 4 regions at a time.
+- **Tests.** Scanner 180 (was 115 at 9b), common 61, store 12, infra 69. Web: 164 unit tests and 21 Playwright flows. Screens checked in dark and light at 1280 and 1440 (Home, finding detail, History).
+- **Scanner zip.** 91,394,829 bytes, up 0.3 MB for the `pricing` SDK module (the pricing job runs from the same package).
+
+### Re-measuring on dev (after the 10a merge and a Deploy dev run)
+
+1. Check the deploy: `burncheck-dev-pricing` exists, with its `live` alias, the `burncheck-dev-pricing-weekly` schedule (Mon 02:00 UTC) and the `burncheck-dev-pricing-job-failed` alarm. The scanner has `REFERENCE_TABLE` and `dynamodb:Query` on `burncheck-dev-reference`.
+2. Fill the price table once by hand. Then confirm there are items for every region and that the largest item is far under 400 KB:
+   ```bash
+   aws lambda invoke --profile burncheck-dev --region ap-south-1 \
+     --function-name burncheck-dev-pricing:live --cli-read-timeout 900 /dev/stdout
+   aws logs tail /aws/lambda/burncheck-dev-pricing --profile burncheck-dev --region ap-south-1 --since 20m
+   ```
+   Expect one `pricing: regions=… written=… notOffered=… failed=[]` line, and the run time from the REPORT line.
+3. Run the 9a runbook scan (steps 1 to 4) **twice**: one on a cold instance, then one within 10 minutes on the warm one. For each, record the `timings:` line, the Lambda duration and `burnCents=… runwayDays=…`. Compare with 9b's 47.2 s.
+4. Negative control and the log grep as in 9a (steps 4 to 6). The new lines carry phase names, milliseconds and service names only.
+
+Record the results here in the 10b PR.
 
 ## Carried to prompt 16 (production)
 
