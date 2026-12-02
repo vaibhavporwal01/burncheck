@@ -63,9 +63,72 @@ class RefreshPricesTest {
         written.get("ap-south-1|a"));
     assertEquals(null, written.get("eu-west-1|a"), "keeps last week's item");
     assertEquals(List.of("eu-west-1|a|IllegalStateException"), result.failed());
+    assertEquals(1, result.retried());
     assertEquals(1, result.written());
     // "b" maps nothing to a key in either region: not offered, not written.
     assertEquals(2, result.notOffered());
+  }
+
+  @Test
+  void aThrottledPairSucceedsOnTheRetryPassAndIsNotReported() {
+    java.util.Set<String> throttledOnce = ConcurrentHashMap.newKeySet();
+    PriceSource source =
+        (code, region, filters) -> {
+          if (code.equals("A1") && region.equals("us-east-1") && throttledOnce.add(region)) {
+            throw new IllegalStateException("ThrottlingException");
+          }
+          return List.of(product("x", "0.01"));
+        };
+
+    RefreshPrices.Result result = refresh(source).run(List.of("ap-south-1", "us-east-1"));
+
+    assertEquals(List.of(), result.failed());
+    assertEquals(1, result.retried());
+    assertEquals(Map.of("x", UnitPrice.ofUsd("0.01")), written.get("us-east-1|a"));
+    assertEquals(2, result.written());
+  }
+
+  @Test
+  void theRetryPassRunsAfterTheParallelPassOnePairAtATime() {
+    List<String> calls = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+    AtomicInteger inFlight = new AtomicInteger();
+    AtomicInteger retryPeak = new AtomicInteger();
+    java.util.Set<String> failedOnce = ConcurrentHashMap.newKeySet();
+    PriceSource source =
+        (code, region, filters) -> {
+          int now = inFlight.incrementAndGet();
+          try {
+            boolean firstTry = failedOnce.add(code + region);
+            if (!firstTry) {
+              retryPeak.accumulateAndGet(now, Math::max);
+            }
+            if (code.equals("A1")) {
+              calls.add((firstTry ? "first " : "retry ") + region);
+            }
+            if (code.equals("A1") && firstTry) {
+              throw new IllegalStateException("ThrottlingException");
+            }
+            return List.of(product("x", "0.01"));
+          } finally {
+            inFlight.decrementAndGet();
+          }
+        };
+
+    RefreshPrices.Result result = refresh(source).run(List.of("r1", "r2", "r3"));
+
+    assertEquals(List.of(), result.failed());
+    assertEquals(3, result.retried());
+    int lastFirst = -1;
+    int firstRetry = Integer.MAX_VALUE;
+    for (int i = 0; i < calls.size(); i++) {
+      if (calls.get(i).startsWith("first ")) {
+        lastFirst = i;
+      } else {
+        firstRetry = Math.min(firstRetry, i);
+      }
+    }
+    assertEquals(true, lastFirst < firstRetry, "every retry comes after the parallel pass");
+    assertEquals(1, retryPeak.get(), "retries run one at a time");
   }
 
   @Test
@@ -82,7 +145,7 @@ class RefreshPricesTest {
   }
 
   @Test
-  void neverReadsMoreThanFourRegionsAtOnce() {
+  void neverReadsMoreRegionsAtOnceThanTheLimit() {
     AtomicInteger inFlight = new AtomicInteger();
     AtomicInteger peak = new AtomicInteger();
     PriceSource source =

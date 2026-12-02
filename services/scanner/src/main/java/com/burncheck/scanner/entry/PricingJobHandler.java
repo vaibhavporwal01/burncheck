@@ -40,6 +40,8 @@ public final class PricingJobHandler implements RequestStreamHandler {
             + result.written()
             + " notOffered="
             + result.notOffered()
+            + " retried="
+            + result.retried()
             + " failed="
             + result.failed();
     System.out.println(line);
