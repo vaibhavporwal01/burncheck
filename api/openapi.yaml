@@ -1358,8 +1358,14 @@ components:
         status: { type: string, enum: [complete, partial] }
         scannedAt: { $ref: "#/components/schemas/Timestamp" }
         score: { type: integer, minimum: 0, maximum: 100, description: Always out of 100. }
-        burnMonthlyCents: { $ref: "#/components/schemas/Cents" }
-        burnMonthlyRange: { $ref: "#/components/schemas/CentsRange" }
+        burnMonthlyCents:
+          $ref: "#/components/schemas/Cents"
+          description: The low end of the burn (equal to the whole burn when every cost is known).
+        burnMonthlyRange:
+          $ref: "#/components/schemas/CentsRange"
+          description: >-
+            Present whenever some cost is a range (minCents < maxCents). Clients show the range,
+            never the low end alone.
         regionsScanned: { type: integer, minimum: 0 }
         findingsBySeverity: { $ref: "#/components/schemas/SeverityCounts" }
         fixFirst:
@@ -1623,14 +1629,25 @@ components:
       type: object
       additionalProperties: false
       required:
-        [linkId, asOf, accountPlan, creditsRemainingCents, creditsTotalCents, dailyBurnCents, planExpiresOn, projectedRunOutOn, daysLeft, status]
+        [linkId, asOf, accountPlan, creditsRemainingCents, creditsTotalCents, dailyBurnCents, burnBasis, planExpiresOn, projectedRunOutOn, daysLeft, status]
       properties:
         linkId: { $ref: "#/components/schemas/Uuid" }
         asOf: { $ref: "#/components/schemas/Timestamp" }
         accountPlan: { type: string, enum: [free, paid, unknown] }
         creditsRemainingCents: { $ref: "#/components/schemas/Cents" }
         creditsTotalCents: { $ref: "#/components/schemas/Cents" }
-        dailyBurnCents: { $ref: "#/components/schemas/Cents" }
+        dailyBurnCents:
+          $ref: "#/components/schemas/Cents"
+          description: The daily burn the projection uses; the high end when burnBasis is rangeHigh.
+        dailyBurnRange:
+          $ref: "#/components/schemas/CentsRange"
+          description: Present when burnBasis is rangeHigh, so clients can show the whole range.
+        burnBasis:
+          type: string
+          enum: [exact, rangeHigh]
+          description: >-
+            rangeHigh when some cost is a range and the projection uses its high end (the earliest
+            run-out). Clients label the runway as based on the high end of the burn.
         planExpiresOn:
           oneOf:
             - { $ref: "#/components/schemas/Date" }
@@ -1644,7 +1661,7 @@ components:
         status:
           type: string
           enum: [ok, warning, critical]
-          description: warning under 14 days, critical under 7.
+          description: warning at 14 days left or fewer, critical at 7 or fewer.
 
     # -------------------------------------------------------------- Teardown
     StartTeardownRequest:
@@ -1728,6 +1745,9 @@ components:
         date: { $ref: "#/components/schemas/Date" }
         score: { type: [integer, "null"], minimum: 0, maximum: 100 }
         burnMonthlyCents: { $ref: "#/components/schemas/Cents" }
+        burnMonthlyRange:
+          $ref: "#/components/schemas/CentsRange"
+          description: Present whenever that day's burn was a range.
         creditsRemainingCents: { $ref: "#/components/schemas/Cents" }
         projected:
           type: boolean

@@ -853,7 +853,9 @@ export interface components {
       scannedAt: components["schemas"]["Timestamp"];
       /** @description Always out of 100. */
       score: number;
+      /** @description The low end of the burn (equal to the whole burn when every cost is known). */
       burnMonthlyCents: components["schemas"]["Cents"];
+      /** @description Present whenever some cost is a range (minCents < maxCents). Clients show the range, never the low end alone. */
       burnMonthlyRange?: components["schemas"]["CentsRange"];
       regionsScanned: number;
       findingsBySeverity: components["schemas"]["SeverityCounts"];
@@ -1011,13 +1013,21 @@ export interface components {
       accountPlan: "free" | "paid" | "unknown";
       creditsRemainingCents: components["schemas"]["Cents"];
       creditsTotalCents: components["schemas"]["Cents"];
+      /** @description The daily burn the projection uses; the high end when burnBasis is rangeHigh. */
       dailyBurnCents: components["schemas"]["Cents"];
+      /** @description Present when burnBasis is rangeHigh, so clients can show the whole range. */
+      dailyBurnRange?: components["schemas"]["CentsRange"];
+      /**
+       * @description rangeHigh when some cost is a range and the projection uses its high end (the earliest run-out). Clients label the runway as based on the high end of the burn.
+       * @enum {string}
+       */
+      burnBasis: "exact" | "rangeHigh";
       planExpiresOn: components["schemas"]["Date"] | null;
       /** @description Earlier of credit exhaustion and plan expiry; null if burn is zero and no expiry. */
       projectedRunOutOn: components["schemas"]["Date"] | null;
       daysLeft: number | null;
       /**
-       * @description warning under 14 days, critical under 7.
+       * @description warning at 14 days left or fewer, critical at 7 or fewer.
        * @enum {string}
        */
       status: "ok" | "warning" | "critical";
@@ -1079,6 +1089,8 @@ export interface components {
       date: components["schemas"]["Date"];
       score: number | null;
       burnMonthlyCents: components["schemas"]["Cents"];
+      /** @description Present whenever that day's burn was a range. */
+      burnMonthlyRange?: components["schemas"]["CentsRange"];
       creditsRemainingCents: components["schemas"]["Cents"];
       /** @description True for future points on the runway projection. */
       projected: boolean;

@@ -874,10 +874,11 @@ export const runway: Schemas["Runway"] = {
   creditsRemainingCents: CREDITS_LEFT,
   creditsTotalCents: CREDITS_TOTAL,
   dailyBurnCents: DAILY_BURN,
+  burnBasis: "exact",
   planExpiresOn: isoDate(170 * DAY),
   projectedRunOutOn: isoDate(DAYS_LEFT * DAY),
   daysLeft: DAYS_LEFT,
-  status: DAYS_LEFT < 7 ? "critical" : DAYS_LEFT < 14 ? "warning" : "ok",
+  status: DAYS_LEFT <= 7 ? "critical" : DAYS_LEFT <= 14 ? "warning" : "ok",
 };
 
 /** 30 days of history plus the runway projection until credits run out. */
