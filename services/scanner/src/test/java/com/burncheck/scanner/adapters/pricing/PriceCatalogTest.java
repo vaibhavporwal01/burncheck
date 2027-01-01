@@ -15,16 +15,18 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /** Every catalog rule against real Price List products (src/test/resources/pricing). */
 class PriceCatalogTest {
 
-  private static final Map<String, Map<String, UnitPrice>> TABLE = new HashMap<>();
+  // RefreshPrices writes from parallel virtual threads (PARALLEL_REGIONS), so the capture must be
+  // thread-safe: a plain HashMap lost an entry on a CI runner (CI #52, 2026-12-02).
+  private static final Map<String, Map<String, UnitPrice>> TABLE = new ConcurrentHashMap<>();
 
   @BeforeAll
   static void runTheCatalogOverTheFixtures() {

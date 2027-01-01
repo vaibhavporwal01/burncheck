@@ -34,7 +34,8 @@ public final class ScanQueueHandler implements RequestHandler<SQSEvent, SQSBatch
   public ScanQueueHandler() {
     this(ScannerWiring.fromEnvironment());
     // Warm the SDK code paths before the snapshot, against an in-memory client (ScanPriming).
-    ScanPriming.prime();
+    // Only in a SnapStart init: elsewhere it would eat into the 10 s on-demand init limit.
+    ScanPriming.primeIfSnapStart(System.getenv());
   }
 
   ScanQueueHandler(RunScan runScan) {

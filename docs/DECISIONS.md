@@ -237,3 +237,11 @@ Resolved open questions. The repo docs (CLAUDE.md, SPEC.md, DESIGN.md, PROMPTS.m
 
     This closes the prompt 16 history item.
 
+
+## 2026-12-02: after the 10b deploy
+
+74. **The scanner primes only in a SnapStart snapshot init.**
+    - `ScanPriming.primeIfSnapStart` runs priming only when `AWS_LAMBDA_INITIALIZATION_TYPE` is exactly `snap-start`. On `on-demand`, `provisioned-concurrency`, a missing value or anything else, it logs `scan priming: skipped` and does nothing.
+    - Why: on dev, priming (#71) took the scanner's init from 2.8–3.3 s to 8.3–8.8 s (NOTES, "Measured on dev, 10b"). A snapshot init can run much longer and no scan pays for it. An on-demand init, though, is capped at 10 s. If SnapStart were ever off (a stage or region without it, or a config change), priming would leave about 1.2 s of headroom, and a slower SDK init or a new collector would make every cold start time out.
+    - Without priming, an on-demand init is the old 2.8–3.3 s, and the first scan runs the SDK paths cold (41 s against 18 s, as in 10a). That is slower but correct.
+    - `ScanPrimingTest` covers both paths: `snap-start` primes every collector with no network, and five other values skip.
